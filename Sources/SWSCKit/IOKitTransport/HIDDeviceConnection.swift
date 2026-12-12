@@ -1,0 +1,199 @@
+import Foundation
+import IOKit
+import IOKit.hid
+
+/// An open Strategic Commander, accessed exclusively through raw HID reports
+/// (`IOHIDDeviceRegisterInputReportCallback`, `IOHIDDeviceSetReport`, `IOHIDDeviceGetReport`).
+///
+/// `IOHIDElement` is deliberately avoided because of the LED descriptor quirks documented in
+/// `docs/mssc-hardware-reference.md`, Section 4.2.
+///
+/// ## Threading and memory safety
+///
+/// - The device is scheduled on the **main run loop** and the class is `@MainActor`; IOKit
+///   callbacks therefore arrive on the main thread and enter the main actor through
+///   `MainActor.assumeIsolated` (which traps if that invariant is ever broken).
+/// - While open, the connection keeps itself alive through a retained `Unmanaged` context
+///   pointer, so IOKit never calls back into a deallocated object. `close()` unregisters all
+///   callbacks, unschedules and closes the device, and only then releases that reference.
+/// - The input report buffer is a stable heap allocation owned by the connection and freed
+///   only after the callback is unregistered.
+/// - Always call `close()` (also on `SIGINT`); otherwise the connection is intentionally leaked.
+@MainActor
+public final class HIDDeviceConnection {
+    /// Registry metadata of the device.
+    public let info: HIDDeviceInfo
+    /// The mode the device was opened with.
+    public let mode: HIDOpenMode
+    /// `true` once IOKit reported that the device was unplugged.
+    public private(set) var isRemoved = false
+    /// `true` until `close()` is called.
+    public private(set) var isOpen = true
+
+    private let device: IOHIDDevice
+    private let inputBuffer: ReportBuffer
+    private var retainedSelf: Unmanaged<HIDDeviceConnection>?
+    private var inputHandler: (@MainActor (InputReportEvent) -> Void)?
+    private var removalHandler: (@MainActor () -> Void)?
+    private var isReceivingInput = false
+
+    private init(device: IOHIDDevice, info: HIDDeviceInfo, mode: HIDOpenMode) {
+        self.device = device
+        self.info = info
+        self.mode = mode
+        let capacity = max(HardwareConstants.inputReportLength, info.maxInputReportSize ?? 0)
+        inputBuffer = ReportBuffer(capacity: capacity)
+    }
+
+    /// Opens `discovered` with `IOHIDDeviceOpen` in the given mode and schedules it on the main run loop.
+    ///
+    /// - Throws: `HIDTransportError.openFailed` with the exact `IOReturn` (for example
+    ///   `kIOReturnNotPermitted` or `kIOReturnExclusiveAccess`).
+    public static func open(_ discovered: DiscoveredHIDDevice, mode: HIDOpenMode) throws(HIDTransportError)
+        -> HIDDeviceConnection
+    {
+        let code = IOReturnCode(rawValue: IOHIDDeviceOpen(discovered.device, mode.ioOptions))
+        guard code.isSuccess else {
+            throw HIDTransportError.openFailed(mode: mode, code: code)
+        }
+
+        let connection = HIDDeviceConnection(device: discovered.device, info: discovered.info, mode: mode)
+        let context = Unmanaged.passRetained(connection)
+        connection.retainedSelf = context
+        IOHIDDeviceRegisterRemovalCallback(discovered.device, hidRemovalCallback, context.toOpaque())
+        IOHIDDeviceScheduleWithRunLoop(discovered.device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        return connection
+    }
+
+    /// Called on the main actor when the device is unplugged.
+    public func onRemoval(_ handler: @escaping @MainActor () -> Void) {
+        removalHandler = handler
+    }
+
+    /// Starts delivering Input Reports to `handler` (on the main actor, while the main run loop runs).
+    public func startInputReports(_ handler: @escaping @MainActor (InputReportEvent) -> Void) throws(HIDTransportError) {
+        guard isOpen, let context = retainedSelf else { throw HIDTransportError.connectionClosed }
+        inputHandler = handler
+        guard !isReceivingInput else { return }
+        isReceivingInput = true
+        IOHIDDeviceRegisterInputReportCallback(
+            device,
+            inputBuffer.pointer,
+            inputBuffer.capacity,
+            hidInputReportCallback,
+            context.toOpaque()
+        )
+    }
+
+    /// Stops delivering Input Reports.
+    public func stopInputReports() {
+        guard isReceivingInput else { return }
+        isReceivingInput = false
+        IOHIDDeviceRegisterInputReportCallback(device, inputBuffer.pointer, inputBuffer.capacity, nil, nil)
+        inputHandler = nil
+    }
+
+    /// Sends a raw report with `IOHIDDeviceSetReport`.
+    ///
+    /// `bytes[0]` must be the Report ID; it is passed both as the `reportID` parameter and inside
+    /// the buffer, as required for numbered reports.
+    @discardableResult
+    public func setReport(_ bytes: [UInt8], kind: HIDReportKind = .feature) -> IOReturnCode {
+        guard isOpen else { return .notOpen }
+        guard let reportID = bytes.first else { return .badArgument }
+        let result = bytes.withUnsafeBufferPointer { buffer in
+            IOHIDDeviceSetReport(device, kind.ioReportType, CFIndex(reportID), buffer.baseAddress!, buffer.count)
+        }
+        return IOReturnCode(rawValue: result)
+    }
+
+    /// Reads a raw report with `IOHIDDeviceGetReport`. The returned bytes include the Report ID byte.
+    public func getReport(kind: HIDReportKind, reportID: UInt8, length: Int) -> Result<[UInt8], HIDTransportError> {
+        guard isOpen else { return .failure(.connectionClosed) }
+        var buffer = [UInt8](repeating: 0, count: max(1, length))
+        buffer[0] = reportID
+        var actualLength = CFIndex(buffer.count)
+        let result = buffer.withUnsafeMutableBufferPointer { pointer in
+            IOHIDDeviceGetReport(device, kind.ioReportType, CFIndex(reportID), pointer.baseAddress!, &actualLength)
+        }
+        let code = IOReturnCode(rawValue: result)
+        guard code.isSuccess else {
+            return .failure(.reportTransferFailed(operation: "GetReport", kind: kind, reportID: reportID, code: code))
+        }
+        return .success(Array(buffer.prefix(max(0, min(actualLength, buffer.count)))))
+    }
+
+    /// Unregisters callbacks, unschedules and closes the device. Safe to call more than once.
+    public func close() {
+        guard isOpen else { return }
+        isOpen = false
+        stopInputReports()
+        IOHIDDeviceRegisterRemovalCallback(device, nil, nil)
+        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceClose(device, mode.ioOptions)
+        removalHandler = nil
+        // Balance `passRetained` last: IOKit can no longer reach this object.
+        retainedSelf?.release()
+        retainedSelf = nil
+    }
+
+    fileprivate func deliverInputReport(bytes: [UInt8], result: IOReturn) {
+        guard isOpen, isReceivingInput, let inputHandler else { return }
+        inputHandler(InputReportEvent(rawBytes: bytes, receivedAt: .now, result: IOReturnCode(rawValue: result)))
+    }
+
+    fileprivate func deliverRemoval() {
+        guard isOpen, !isRemoved else { return }
+        isRemoved = true
+        removalHandler?()
+    }
+}
+
+/// Stable heap buffer handed to `IOHIDDeviceRegisterInputReportCallback`.
+private final class ReportBuffer {
+    let pointer: UnsafeMutablePointer<UInt8>
+    let capacity: Int
+
+    init(capacity: Int) {
+        self.capacity = capacity
+        pointer = .allocate(capacity: capacity)
+        pointer.initialize(repeating: 0, count: capacity)
+    }
+
+    deinit {
+        pointer.deinitialize(count: capacity)
+        pointer.deallocate()
+    }
+}
+
+// C callbacks. They are plain global functions (no captures) so they convert to C function pointers.
+// The device is scheduled on the main run loop, so these always run on the main thread.
+
+private func hidInputReportCallback(
+    context: UnsafeMutableRawPointer?,
+    result: IOReturn,
+    sender: UnsafeMutableRawPointer?,
+    type: IOHIDReportType,
+    reportID: UInt32,
+    report: UnsafeMutablePointer<UInt8>,
+    reportLength: CFIndex
+) {
+    guard let context else { return }
+    let connection = Unmanaged<HIDDeviceConnection>.fromOpaque(context)
+    let bytes = Array(UnsafeBufferPointer(start: report, count: max(0, reportLength)))
+    MainActor.assumeIsolated {
+        connection.takeUnretainedValue().deliverInputReport(bytes: bytes, result: result)
+    }
+}
+
+private func hidRemovalCallback(
+    context: UnsafeMutableRawPointer?,
+    result: IOReturn,
+    sender: UnsafeMutableRawPointer?
+) {
+    guard let context else { return }
+    let connection = Unmanaged<HIDDeviceConnection>.fromOpaque(context)
+    MainActor.assumeIsolated {
+        connection.takeUnretainedValue().deliverRemoval()
+    }
+}
