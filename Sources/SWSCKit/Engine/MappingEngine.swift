@@ -184,6 +184,13 @@ public struct MappingEngine: Sendable {
     /// Engaged discrete puck directions, in `PuckAxis` order (for the visualizer).
     public var engagedDirections: [PuckDirection] { conditioner.engagedDirections }
 
+    /// The conditioned continuous value of `axis` in `-1.0...1.0` (for the visualizer): deadzone removed,
+    /// `curve` applied, and `0` while `Shift`-transition suppression holds a new deflection back. Invert
+    /// flags are not applied. Pure read; does not change any state.
+    public func conditionedAxisValue(for axis: PuckAxis, curve: ResponseCurve = .linear) -> Double {
+        conditioner.continuousValue(of: axis, curve: curve)
+    }
+
     /// The earliest pending debounce or suppression deadline. Schedule `advance(to:)` for it.
     public var nextDeadline: ContinuousClock.Instant? {
         [debouncer.nextDeadline, conditioner.nextDeadline].compactMap { $0 }.min()
