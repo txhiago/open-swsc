@@ -13,7 +13,7 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 - Input synthesis (keyboard shortcuts, macros, mouse/scroll actions) via **CoreGraphics** (`CGEvent`).
 - Support for the controller's full hardware feature set: 3-axis puck (`X`, `Y`, `Rz`), 6 programmable buttons, 3 thumb `Shift` modifiers, 3-position profile selector switch, Zoom `+`/`-` rocker, `REC` macro button, and full hardware LED control (amber button LEDs, red `REC` LED, and hardware blink timing).
 
-**Current status:** Stages 1 (`SWSCKit` + `swsc-probe`) and 2 (empirical hardware verification, [Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)) are complete, and the full Stage 3–6 architecture, profile schema, ADRs, and GitHub Issues backlog (`#4`–`#18`) are specified in [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md). Implementation of Stage 3 (`#4`, `#5`, `#6`) is next.
+**Current status:** Stages 1–6 (`#4`–`#18`) are implemented and verified offline (`SWSCKit`, `SWSCRuntime`, `OpenSWSC.app`, `swsc-probe`, app icon, release packaging scripts, and documentation). Empirical HID protocol details are verified on physical hardware ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)); end-to-end live `OpenSWSC.app` / TCC / physical `REC` hardware sign-off remains for final release tagging.
 
 ## 2. Repository Language & Communication Rules
 
@@ -34,8 +34,10 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 
 | File | Purpose |
 | --- | --- |
-| [`README.md`](README.md) | Public overview, goals, status, build/test commands, `swsc-probe` usage, and links to project docs. |
+| [`README.md`](README.md) | Public overview, goals, status, build/test/packaging commands, `swsc-probe` usage, and links to project docs. |
 | [`AGENTS.md`](AGENTS.md) | Operating rules, workflow conventions, and context entry point for AI agents. |
+| [`docs/user-guide.md`](docs/user-guide.md) | End-user guide covering installation, macOS Input Monitoring & Accessibility permissions, profiles, Shift layers, hardware calibration, LEDs, and on-the-fly `REC` recording. |
+| [`docs/release-and-signing.md`](docs/release-and-signing.md) | Build, local TCC-stable signing, release `.dmg`/`.zip` packaging (`scripts/release.sh`), Developer ID signing, Apple notarization, and icon regeneration guide. |
 | [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) | Hardware specifications, live-captured USB HID descriptor, report layouts, macOS IOKit behavior, and the verified empirical results (with captured frames) for the MSSC/SWSC. |
 | [`docs/architecture.md`](docs/architecture.md) | System architecture for Stages 3–6: target boundaries, Swift 6 concurrency model, runtime data flow, safety invariants, macOS permissions, and testing strategy. |
 | [`docs/profile-schema.md`](docs/profile-schema.md) | Profile, binding, action, macro, and hardware-tuning JSON Schema v1 specification and validation invariants. |
@@ -63,25 +65,26 @@ Every change to the repository MUST follow this workflow:
 - **Event Synthesis:** `CoreGraphics` (`CGEvent`), accounting for macOS **Input Monitoring** and **Accessibility** permissions.
 - **Target Device Identifiers:** Microsoft Vendor ID `0x045e` (`1118`), Product ID `0x0033` (`51`).
 - **Minimum OS & Toolchain:** macOS 14+, Swift 6 language mode (`swift-tools-version: 6.0`), strict concurrency. No external package dependencies.
-- **App Packaging ([ADR-0002](docs/adr/0002-swiftpm-app-bundle-packaging.md)):** `Package.swift` is the single source of truth; `OpenSWSC.app` is assembled from SwiftPM build output via `scripts/bundle-app.sh` (no committed `.xcodeproj`).
+- **App Packaging ([ADR-0002](docs/adr/0002-swiftpm-app-bundle-packaging.md)):** `Package.swift` is the single source of truth; `OpenSWSC.app` is assembled from SwiftPM build output via `scripts/bundle-app.sh` and packaged into `.dmg`/`.zip` releases via `scripts/release.sh` (no committed `.xcodeproj`).
 
 ## 7. Package Structure
 
-The repository is a Swift Package (`Package.swift`). Currently built targets are listed below; Stages 3–5 expand `SWSCKit` with `Profiles/` and `Engine/` and add `SWSCRuntime`, `SWSCRuntimeTests`, and `OpenSWSC` as detailed in [`docs/architecture.md`](docs/architecture.md#2-package--target-architecture):
+The repository is a Swift Package (`Package.swift`) with scripted `.app` and release packaging as detailed in [`docs/architecture.md`](docs/architecture.md#2-package--target-architecture):
 
 | Path | Target | Status | Purpose |
 | --- | --- | --- | --- |
 | `Sources/SWSCKit/Protocol/` | `SWSCKit` (library) | Built | Pure, `Sendable` value types for the HID protocol: `HardwareConstants`, `InputReport` (decoding), `LEDStateReport` / `BlinkTimingReport` (encoding/decoding), `DeadzoneAnalyzer`, hex helpers, `ReportError`. No IOKit. |
 | `Sources/SWSCKit/Transport/` | `SWSCKit` | Built | Pure transport vocabulary shared by the CLI and tests: `HIDOpenMode`, `HIDReportKind`, `IOReturnCode`, `HIDTransportError` (with actionable guidance), `HIDDeviceInfo`, `InputMonitoringAccess`, `InputReportEvent`. No IOKit. |
-| `Sources/SWSCKit/IOKitTransport/` | `SWSCKit` | Built | Thin `@MainActor` IOKit layer: device enumeration (`HIDDeviceBrowser`), open/close in shared or seize mode, raw input report callback, `SetReport`/`GetReport` (`HIDDeviceConnection`), Input Monitoring check & request (`InputMonitoringAccess.current()`/`request()`), and Stage 4 hot-plug monitoring (`HIDHotPlugMonitor`). Raw reports only (no `IOHIDElement` values). |
+| `Sources/SWSCKit/IOKitTransport/` | `SWSCKit` | Built | Thin `@MainActor` IOKit layer: device enumeration (`HIDDeviceBrowser`), open/close in shared or seize mode, raw input report callback, `SetReport`/`GetReport` (`HIDDeviceConnection`), Input Monitoring check & request (`InputMonitoringAccess.current()`/`request()`), and hot-plug monitoring (`HIDHotPlugMonitor`). Raw reports only (no `IOHIDElement` values). |
 | `Sources/SWSCKit/ProbeCLI/` | `SWSCKit` | Built | Argument parsing, options, help texts, exit codes, and the pure input event handling behind `monitor` / `deadzone` (`MonitorEventFilter`, `DeadzoneSampler`) for `swsc-probe` (kept in the library so it is unit-testable). |
-| `Sources/SWSCKit/Profiles/` | `SWSCKit` | Planned (Stage 3) | Pure `Codable`/`Sendable` schema v1 shared control vocabulary (`PhysicalButton`, `MappableButton`, `ProfileSwitchPosition`, `ShiftMask`, `DebounceConfig`, `ResponseCurve`, `LEDMode`), profile/binding/action/macro/hardware-tuning models, and atomic JSON `ProfileStore`. No platform UI/HID/CG imports. |
-| `Sources/SWSCKit/Engine/` | `SWSCKit` | Planned (Stage 3) | Pure, clock-injected `ButtonDebouncer`, `AxisConditioner`, `MappingEngine`, `LEDPolicyEvaluator`, and Stage 6 `MacroRecordingStateMachine`. No platform UI/HID/CG imports. |
-| `Sources/SWSCRuntime/` | `SWSCRuntime` (library) | Planned (Stage 4) | `@MainActor` macOS integration: `CGEventSynthesizer` + `ActiveOutputTracker`, `DeviceSessionManager`, `FrontmostAppMonitor`, `PermissionsMonitor`, `MacroRunner`, `ContinuousAxisTicker`, `RuntimeCoordinator`. |
-| `Sources/OpenSWSC/` | `OpenSWSC` (executable) | Planned (Stage 5) | Native SwiftUI Menu Bar app (`MenuBarExtra`), live controller visualizer, profile/binding/macro editor, and hardware tuning views, bundled via `scripts/bundle-app.sh`. |
+| `Sources/SWSCKit/Profiles/` | `SWSCKit` | Built | Pure `Codable`/`Sendable` schema v1 shared control vocabulary (`PhysicalButton`, `MappableButton`, `ProfileSwitchPosition`, `ShiftMask`, `DebounceConfig`, `ResponseCurve`, `LEDMode`), profile/binding/action/macro/hardware-tuning models, `BuiltInProfiles`, and atomic JSON `ProfileStore`. No platform UI/HID/CG imports. |
+| `Sources/SWSCKit/Engine/` | `SWSCKit` | Built | Pure, clock-injected `ButtonDebouncer`, `AxisConditioner`, `MappingEngine`, `LEDPolicyEvaluator`, and `MacroRecordingStateMachine`. No platform UI/HID/CG imports. |
+| `Sources/SWSCRuntime/` | `SWSCRuntime` (library) | Built | `@MainActor` macOS integration: `CGEventSynthesizer` + `ActiveOutputTracker`, `DeviceSessionManager`, `FrontmostAppMonitor`, `PermissionsMonitor`, `LoginItemManager`, `GlobalKeyRecorder`, `MacroRunner`, `MacroRecordingCoordinator`, `ContinuousAxisTicker`, and `RuntimeCoordinator`. |
+| `Sources/OpenSWSC/` | `OpenSWSC` (executable) | Built | Native SwiftUI Menu Bar app (`MenuBarExtra` with custom monochrome template icons), live controller visualizer, profile/binding/macro editor, hardware tuning & LED settings views, and permissions onboarding. |
 | `Sources/swsc-probe/` | `swsc-probe` (executable) | Built | CLI entry point, run-loop/signal/stdin helpers, and the `info`, `monitor`, `deadzone`, `led`, `blink` commands. |
-| `Tests/SWSCKitTests/` | `SWSCKitTests` | Built | Offline Swift Testing suites with byte-level fixtures for every report, CLI parser, and (Stage 3+) profiles and mapping engine. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
-| `Tests/SWSCRuntimeTests/` | `SWSCRuntimeTests` | Planned (Stage 4) | Offline Swift Testing suites using fake transport, fake `CGEvent` sink, and injected clocks (never touches USB hardware or posts real OS events). |
+| `Packaging/OpenSWSC/` & `scripts/` | Packaging | Built | `Info.plist`, `AppIcon.icns`, reproducible icon generator (`scripts/generate-app-icon.swift`), `.app` bundle assembler (`scripts/bundle-app.sh`), and `.dmg`/`.zip`/notarization release script (`scripts/release.sh`). |
+| `Tests/SWSCKitTests/` | `SWSCKitTests` | Built | Offline Swift Testing suites with byte-level fixtures for every report, CLI parser, profiles, built-in templates, mapping engine, and macro recording state machine. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
+| `Tests/SWSCRuntimeTests/` | `SWSCRuntimeTests` | Built | Offline Swift Testing suites using fake transport, fake `CGEvent` sink, fake global key recorder, and injected clocks (never touches USB hardware or posts real OS events). |
 
 ### Build & Test
 
@@ -89,6 +92,8 @@ The repository is a Swift Package (`Package.swift`). Currently built targets are
 swift build
 swift test
 swift run swsc-probe --help
+./scripts/bundle-app.sh
+./scripts/release.sh --ad-hoc
 ```
 
 With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing` (see `README.md`). Tests use **Swift Testing** (`import Testing`), not XCTest.

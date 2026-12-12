@@ -2,30 +2,39 @@
 
 An open-source, modern macOS utility for the **Microsoft SideWinder Strategic Commander** (MSSC / SWSC).
 
-> **Project Status:** Stages 1 and 2 complete; Stages 3–6 architecture and backlog specified. The repository contains the `SWSCKit` library (HID report decoding/encoding + IOKit transport) and the `swsc-probe` command-line tool, every hardware detail has been verified empirically on a real device ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)), and the remaining milestones (Core Engine, macOS Runtime, SwiftUI Menu Bar App MVP v1.0, and On-the-Fly `REC` / Release) are specified in [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
+> **Project Status:** Stages 1–6 implemented and verified offline (**465** Swift Testing tests across **77** suites, zero warnings). The repository builds the native macOS Menu Bar app (`OpenSWSC.app`), release `.dmg`/`.zip` archives (`scripts/release.sh`), `SWSCKit`, `SWSCRuntime`, and `swsc-probe`. Physical USB hardware protocol details were verified in Stage 2 ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)); end-to-end live app smoke tests with a connected Strategic Commander (`045e:0033`) and macOS TCC grants remain for final release sign-off.
 
-## Vision
+## Overview
 
 The Microsoft SideWinder Strategic Commander is a unique left-hand USB controller from 2000 featuring a 3-axis floating puck (`X`, `Y`, `Rz`), 6 programmable LED-lit buttons, 3 thumb `Shift` modifiers, a 3-position profile switch, a Zoom rocker, and a `REC` macro button. Official Microsoft support ended decades ago and never targeted macOS — yet the device speaks standard USB HID and is natively recognized by modern macOS.
 
-**open-swsc** aims to bring the Strategic Commander back to life on macOS as a native **Swift + SwiftUI** application (Menu Bar app + modern configuration window) using `IOKit` and `CoreGraphics` in user space — with no kernel extensions required.
+**open-swsc** brings the Strategic Commander back to life on macOS 14+ as a native **Swift + SwiftUI** application (Menu Bar app + configuration window) using `IOKit` and `CoreGraphics` in user space — with no kernel extensions required.
 
-### Planned Capabilities
+### Capabilities
 
-- Full support for all hardware inputs (3-axis puck, 6 action buttons, 3 `Shift` modifiers, 3-position profile switch, Zoom `+`/`-`, and `REC`).
-- Up to 72+ programmable bindings per profile (layering `Shift` modifiers and the 3-position profile switch).
-- Keyboard shortcuts, multi-step macros (including on-the-fly recording via `REC`), and mouse/scroll/axis mappings with configurable deadzones.
-- Hardware LED control (per-button amber LEDs, red `REC` LED, solid/blinking states, and configurable blink cadence).
-- Automatic profile switching based on the active macOS application.
+- **Full hardware support:** 3-axis floating puck (`X`, `Y`, `Rz`), 6 action buttons with amber LEDs, 3 thumb `Shift` modifiers, 3-position profile switch (automatically un-inverted to printed `1`/`2`/`3`), Zoom `+`/`-`, and `REC` with red LED.
+- **Layered profiles & automatic app switching:** Up to 12 classic layers (or 24 with Advanced Multi-Shift combinations) per profile, built-in starter templates (`macOS Productivity`, `RTS Generic`, `Creative / Timeline`), frontmost-app auto-switching, manual profile pinning, and JSON import/export.
+- **Rich actions & macros:** Keyboard shortcuts, key holds, mouse clicks/holds, scrolling, discrete/continuous puck modes (including middle-mouse drag), step-by-step UI macro editor, and on-the-fly macro recording directly from the physical `REC` button.
+- **Hardware calibration & LED control:** Per-axis deadzones/hysteresis/response curves (`Linear`, `Quadratic`, `Cubic`), Shift movement suppression, asymmetric button debouncing, LED policies, configurable hardware blink cadence (`~13.6 ms/unit`), Test Blink, and Launch at Login (`SMAppService`).
 
-## Building and Testing
+## Building, Running, and Packaging
 
 Requirements: macOS 14 or later and a Swift 6 toolchain (Xcode 16+ or the matching Command Line Tools). The package has no external dependencies.
 
 ```sh
+# Build all targets and run the offline test suite
 swift build
 swift test
+
+# Build and launch OpenSWSC.app locally (ad-hoc signed)
+./scripts/bundle-app.sh
+open .build/OpenSWSC.app
+
+# Build a release OpenSWSC.app, .dmg, .zip, and SHA-256 manifest under dist/
+./scripts/release.sh --ad-hoc
 ```
+
+For persistent TCC permissions during local development, universal (`arm64` + `x86_64`) builds, Developer ID signing, and Apple notarization, see [`docs/release-and-signing.md`](docs/release-and-signing.md). For installation and feature walkthroughs, see [`docs/user-guide.md`](docs/user-guide.md).
 
 The tests use [Swift Testing](https://developer.apple.com/documentation/testing) and run fully offline: they never open the USB device.
 
@@ -88,16 +97,18 @@ Run `swift run swsc-probe --help` or `swift run swsc-probe <subcommand> --help` 
 
 ## Roadmap
 
-Development is structured into incremental milestones tracked in [`docs/roadmap.md`](docs/roadmap.md) and [GitHub Issues](https://github.com/txhiago/open-swsc/issues):
+Development followed six incremental milestones tracked in [`docs/roadmap.md`](docs/roadmap.md) and [GitHub Issues](https://github.com/txhiago/open-swsc/issues):
 
 - **Stage 1 & Stage 2 (Complete):** `SWSCKit` HID protocol + `IOKitTransport`, `swsc-probe` CLI, and full empirical hardware verification with captured wire fixtures.
-- **Stage 3 (`#4`–`#6`):** Pure Swift profile/action/macro schema v1, `ProfileStore`, asymmetric button debouncing, per-axis deadzone/hysteresis conditioning, deterministic `MappingEngine`, and `LEDPolicyEvaluator`.
-- **Stage 4 (`#7`–`#11`):** `SWSCRuntime` macOS integration (`CGEvent` synthesis with zero-stuck-key tracking, IOKit hot-plug `DeviceSessionManager`, frontmost-app profile switching, Input Monitoring & Accessibility monitoring, `MacroRunner`, and `RuntimeCoordinator`).
-- **Stage 5 — MVP v1.0 (`#12`–`#15`):** Native SwiftUI Menu Bar app (`OpenSWSC.app` built from SwiftPM via `scripts/bundle-app.sh`), interactive live controller visualizer, profile/binding/UI macro editor, and hardware tuning UI.
-- **Stage 6 — v1.1 & Release (`#16`–`#18`):** On-the-fly macro recording via the physical `REC` button and red LED workflow, built-in starter profiles, Launch at Login, app icon, release DMG/signing scripts, and user guide.
+- **Stage 3 (`#4`–`#6`, Complete):** Pure Swift profile/action/macro schema v1, `ProfileStore`, asymmetric button debouncing, per-axis deadzone/hysteresis conditioning, deterministic `MappingEngine`, and `LEDPolicyEvaluator`.
+- **Stage 4 (`#7`–`#11`, Complete — offline verified):** `SWSCRuntime` macOS integration (`CGEvent` synthesis with zero-stuck-key tracking, IOKit hot-plug `DeviceSessionManager`, frontmost-app profile switching, Input Monitoring & Accessibility monitoring, `MacroRunner`, and `RuntimeCoordinator`).
+- **Stage 5 — MVP v1.0 (`#12`–`#15`, Complete — offline verified):** Native SwiftUI Menu Bar app (`OpenSWSC.app` built from SwiftPM via `scripts/bundle-app.sh`), interactive live controller visualizer, profile/binding/UI macro editor, and hardware tuning UI.
+- **Stage 6 — v1.1 & Release (`#16`–`#18`, Complete — offline verified):** On-the-fly macro recording via the physical `REC` button and red LED workflow, built-in starter profiles, Launch at Login, app icon, Menu Bar template icons, release `.dmg`/`.zip` + signing/notarization scripts, and user guide.
 
 ## Documentation
 
+- [`docs/user-guide.md`](docs/user-guide.md) — End-user guide covering installation, macOS permissions, profiles & Shift layers, hardware calibration, LEDs, and on-the-fly `REC` macro recording.
+- [`docs/release-and-signing.md`](docs/release-and-signing.md) — Local builds, stable local code signing for TCC permissions, release `.dmg`/`.zip` packaging, Developer ID signing, and Apple notarization.
 - [`AGENTS.md`](AGENTS.md) — Project rules, workflow conventions, and context entry point for AI agents.
 - [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) — Hardware specifications, live-captured USB HID descriptor, decoded Input/Feature reports, macOS integration notes, and the empirical verification results.
 - [`docs/architecture.md`](docs/architecture.md) — System architecture, target boundaries, Swift 6 concurrency model, safety invariants, and testing strategy.
