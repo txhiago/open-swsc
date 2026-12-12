@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshPermissions()
+        model.refreshLoginItemStatus()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

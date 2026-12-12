@@ -136,6 +136,7 @@ private struct LEDSettingsPreviewHost: View {
 
 private struct TransportPreviewHost: View {
     @State private var settings = AppSettings.default
+    @State private var loginItemStatus: LoginItemStatus = .notRegistered
 
     var body: some View {
         Form {
@@ -144,13 +145,19 @@ private struct TransportPreviewHost: View {
                 snapshot: HardwareSettingsPreviewFixtures.connectedSnapshot,
                 storeLocation: URL(fileURLWithPath: "/Users/example/Library/Application Support/open-swsc"),
                 storeWarnings: [],
+                loginItemStatus: loginItemStatus,
+                loginItemError: nil,
                 diagnosticSummary: { HardwareSettingsPreviewFixtures.diagnosticText },
                 onCommitSettings: { settings = $0 },
-                onRetryConnect: {}
+                onRetryConnect: {},
+                onToggleLaunchAtLogin: { enabled in
+                    loginItemStatus = enabled ? .enabled : .notRegistered
+                },
+                onOpenLoginItemsSettings: {}
             )
         }
         .formStyle(.grouped)
-        .frame(width: 660, height: 680)
+        .frame(width: 660, height: 740)
     }
 }
 

@@ -11,9 +11,13 @@ struct TransportDiagnosticsSectionView: View {
     let snapshot: RuntimeSnapshot
     let storeLocation: URL
     let storeWarnings: [String]
+    let loginItemStatus: LoginItemStatus
+    let loginItemError: String?
     let diagnosticSummary: () -> String
     let onCommitSettings: (AppSettings) -> Void
     let onRetryConnect: () -> Void
+    let onToggleLaunchAtLogin: (Bool) -> Void
+    let onOpenLoginItemsSettings: () -> Void
 
     @State private var copiedToken = 0
     @State private var showCopiedConfirmation = false
@@ -21,6 +25,35 @@ struct TransportDiagnosticsSectionView: View {
 
     var body: some View {
         Group {
+            Section {
+                Toggle("Launch OpenSWSC at Login", isOn: Binding(
+                    get: { loginItemStatus.isRegisteredOrPending },
+                    set: { enabled in
+                        onToggleLaunchAtLogin(enabled)
+                    }
+                ))
+                .disabled(!loginItemStatus.isAvailable)
+
+                LabeledContent("Status", value: LoginItemManager.statusTitle(for: loginItemStatus))
+                    .font(.callout)
+
+                Text(LoginItemManager.statusDescription(for: loginItemStatus))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if loginItemStatus == .requiresApproval || loginItemStatus == .notFound {
+                    Button("Open Login Items Settings…", action: onOpenLoginItemsSettings)
+                }
+
+                if let loginItemError {
+                    Label(loginItemError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            } header: {
+                Text("Startup")
+            }
+
             Section {
                 Picker("HID Open Mode", selection: Binding(
                     get: { settings.hidOpenMode },

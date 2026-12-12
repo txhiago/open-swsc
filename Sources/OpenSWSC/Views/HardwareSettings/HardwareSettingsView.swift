@@ -61,14 +61,25 @@ struct HardwareSettingsView: View {
                         snapshot: model.snapshot,
                         storeLocation: model.storeLocation,
                         storeWarnings: model.storeWarnings,
+                        loginItemStatus: model.loginItemStatus,
+                        loginItemError: model.loginItemError,
                         diagnosticSummary: { model.diagnosticSummary() },
                         onCommitSettings: { updated in
                             model.updateSettings(updated)
                         },
                         onRetryConnect: {
                             model.retryDeviceConnect()
+                        },
+                        onToggleLaunchAtLogin: { enabled in
+                            model.setLaunchAtLogin(enabled)
+                        },
+                        onOpenLoginItemsSettings: {
+                            model.openLoginItemsSettings()
                         }
                     )
+                    .onAppear {
+                        model.refreshLoginItemStatus()
+                    }
                 }
             }
             .formStyle(.grouped)

@@ -41,6 +41,7 @@ struct ProfileCommands {
 struct ProfileBar: View {
     let model: AppModel
     let requestNew: () -> Void
+    let requestNewFromTemplate: (BuiltInProfileTemplate) -> Void
     let requestDelete: (Profile) -> Void
 
     var body: some View {
@@ -65,6 +66,14 @@ struct ProfileBar: View {
 
                 Menu {
                     Button("New Profile…", action: requestNew)
+                    Menu("New from Template") {
+                        ForEach(BuiltInProfiles.allTemplates) { template in
+                            Button(template.displayName) {
+                                requestNewFromTemplate(template)
+                            }
+                            .help(template.summary)
+                        }
+                    }
                     Button("Duplicate") {
                         if let selected { model.duplicateProfile(id: selected.id) }
                     }
@@ -166,15 +175,24 @@ struct ProfileSettingsSections: View {
 struct EmptyProfilesView: View {
     let model: AppModel
     let requestNew: () -> Void
+    let requestNewFromTemplate: (BuiltInProfileTemplate) -> Void
 
     var body: some View {
         ContentUnavailableView {
             Label("No Profiles", systemImage: "rectangle.stack.badge.plus")
         } description: {
-            Text("Create a profile to map the controller, or import one exported from another Mac.")
+            Text("Create a profile, start from a built-in template, or import one exported from another Mac.")
         } actions: {
             Button("New Profile…", action: requestNew)
                 .buttonStyle(.borderedProminent)
+            Menu("New from Template") {
+                ForEach(BuiltInProfiles.allTemplates) { template in
+                    Button(template.displayName) {
+                        requestNewFromTemplate(template)
+                    }
+                    .help(template.summary)
+                }
+            }
             Button("Import Profile…") {
                 ProfileCommands(model: model).importProfile(conflictPolicy: .assignNewID)
             }
