@@ -76,6 +76,8 @@ Byte `0` is the Report ID (`0x01`). Bytes `1..6` carry a 48-bit little-endian bi
 | `44..45` | 2 bits | **Profile Selector** | Button (`0x09`) / `0x0D`, `0x0E`, `0x0F` | Array value `1`, `2`, or `3` corresponding to switch positions 1, 2, 3. |
 | `46..47` | 2 bits | *Padding* | Constant | Unused |
 
+*Implementation note:* When unpacking the three 10-bit signed axes (`X`, `Y`, `Rz`) manually from raw bytes, sign-extend from bit 9 to produce signed integers in `-512..+511`.
+
 ### 4.2 Feature Report — Report ID `1`: LED States (3 bytes total)
 
 Controls all 7 hardware LEDs using HID Feature Reports (`IOHIDDeviceSetReport` with `kIOHIDReportTypeFeature`). Byte `0` is Report ID (`0x01`), followed by 16 bits (2 bytes) of payload:
@@ -92,22 +94,29 @@ Each 2-bit LED field declares three mode usages from the HID LED Usage Page (`0x
 - `0x3D` — **Indicator On**
 - `0x40` — **Indicator Fast Blink** (blinking)
 
-*Note:* The descriptor marks these fields as `Feature (Data, Array, Absolute, No Preferred, Null State)` (`0xB1 0x60`) with Logical Minimum `0` and Logical Maximum `2`. The exact wire values (`0/1/2` vs `1/2/3`) and physical LED index ordering must be validated empirically on the connected unit (see Section 6).
+*Firmware quirks & notes:*
+
+- The descriptor encodes `Generic Indicator` (`0x4B`), `Indicator Green` (`0x49`), and `Indicator Red` (`0x48`) using `Usage Minimum` (`0x19`) without a paired `Usage Maximum` (`0x29`) before each `Collection (Logical)` (`0xA1 0x02`). Because strict HID element parsers (`IOHIDElement`) may not bind these usages cleanly, sending raw buffers via `IOHIDDeviceSetReport` is strongly preferred.
+- The LED fields are declared as `Feature (Data, Array, Absolute, No Preferred, Null State)` (`0xB1 0x60`) with Logical Minimum `0` and Logical Maximum `2`. The exact wire values (`0/1/2` vs `1/2/3`) and physical LED index ordering must be validated empirically on the connected unit (see Section 6).
 
 ### 4.3 Feature Report — Report ID `2`: LED Blink Timing (3 bytes total)
 
-Configures the hardware blink cadence for any LED currently set to the blinking state. Byte `0` is Report ID (`0x02`), followed by 2 bytes of payload:
+Configures the hardware blink cadence for any LED currently set to the blinking state. Byte `0` is Report ID (`0x02`), followed by 16 bits (2 bytes) of payload:
 
-| Payload Byte | Width | Field | HID Usage | Logical Range |
-| --- | --- | --- | --- | --- |
-| `0` (byte 1) | 8 bits | **Fast Blink On Time** | LED (`0x08`) / `0x45` | `1..255` |
-| `1` (byte 2) | 8 bits | **Fast Blink Off Time** | LED (`0x08`) / `0x46` | `1..255` |
+| Payload Bits | Report Byte | Width | Field | HID Usage | Logical Range |
+| --- | --- | --- | --- | --- | --- |
+| `0..7` | Byte `1` | 8 bits | **Fast Blink On Time** | LED (`0x08`) / `0x45` | `1..255` |
+| `8..15` | Byte `2` | 8 bits | **Fast Blink Off Time** | LED (`0x08`) / `0x46` | `1..255` |
 
-*Note:* The descriptor specifies Unit `0x1001` (SI Linear: Seconds) with Unit Exponent `0x02` (`55 02`). Exact real-world tick duration per unit (commonly 10 ms or similar in legacy firmware) should be timed empirically on the hardware.
+*Firmware quirks & notes:*
+
+- The descriptor specifies Unit `0x1001` (SI Linear: Seconds) with Unit Exponent `0x02` (`55 02`). Under USB HID 1.11 (§6.2.2.7), `Unit Exponent` is a signed 4-bit nibble, so `0x02` literally decodes to `10^+2` (100 s), whereas `10^-2` (10 ms) would be `0x0E`. This is likely a firmware authoring mistake; the real-world tick duration per unit must be timed empirically on the hardware.
+- Both fields use `0xB1 0x60` (`Feature (Data, Array, Absolute, No Preferred, Null State)`) with range `1..255`, making `0` out-of-range (Null State). Use raw `IOHIDDeviceSetReport` and avoid passing `0` unless empirically verified.
 
 ## 5. macOS Integration Notes
 
 - **No Kernel Driver Needed:** macOS automatically binds `AppleUserUSBHostHIDDevice` to the device. User-space Swift code can enumerate, read, and send Feature Reports directly through `IOKit.hid` (`IOHIDManager` / `IOHIDDevice`).
+- **Numbered Report Buffers:** Because the device uses numbered Report IDs (`1` and `2`), pass the Report ID both as the `reportID` parameter and in byte `0` of the 3-byte report buffer passed to `IOHIDDeviceSetReport`.
 - **WindowServer Interaction:** In `ioreg`, `WindowServer` opens the device (`DeviceOpenedByEventSystem = Yes`) as a `MultiAxisPointer` / `GameControllerPointer`. During implementation, we should verify whether opening the device with `kIOHIDOptionsTypeNone` suffices or whether `kIOHIDOptionsTypeSeizeDevice` is needed to prevent macOS or other applications from reacting to raw device events simultaneously.
 - **macOS Privacy Permissions:**
   - **Input Monitoring** (`IOHIDCheckAccess` / `IOHIDRequestAccess`): Required on modern macOS to read HID input events reliably while the app runs in the background (e.g., as a Menu Bar utility).
