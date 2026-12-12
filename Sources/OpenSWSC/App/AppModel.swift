@@ -352,6 +352,17 @@ final class AppModel {
         coordinator.retryDeviceConnect()
     }
 
+    /// Temporarily blinks every hardware LED with the configured blink cadence (no-op unless connected and active).
+    @discardableResult
+    func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
+        coordinator.startBlinkTest(duration: duration)
+    }
+
+    /// Stops an active hardware blink test early and restores normal LED indicators.
+    func stopBlinkTest() {
+        coordinator.stopBlinkTest()
+    }
+
     /// Re-checks both permissions without prompting (for example when the app becomes active).
     func refreshPermissions() {
         guard !isShutDown else { return }

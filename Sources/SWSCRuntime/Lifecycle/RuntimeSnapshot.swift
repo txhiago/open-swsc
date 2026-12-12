@@ -96,6 +96,8 @@ public struct RuntimeSnapshot: Equatable, Sendable {
     public var desiredBlinkTiming: BlinkTimingReport
     /// The blink cadence last written on the current connection, or `nil`.
     public var appliedBlinkTiming: BlinkTimingReport?
+    /// `true` while a temporary hardware LED blink test is running.
+    public var isBlinkTestActive: Bool
 
     // MARK: Permissions and problems
 
@@ -131,6 +133,7 @@ public struct RuntimeSnapshot: Equatable, Sendable {
         appliedLEDs: LEDStateReport? = nil,
         desiredBlinkTiming: BlinkTimingReport = LEDSettings.default.blinkTimingReport,
         appliedBlinkTiming: BlinkTimingReport? = nil,
+        isBlinkTestActive: Bool = false,
         permissions: PermissionsSnapshot = .unknown,
         accessibilitySynthesisStatus: AccessibilityStatus = .unknown,
         lastWarning: DeviceSessionWarning? = nil,
@@ -158,6 +161,7 @@ public struct RuntimeSnapshot: Equatable, Sendable {
         self.appliedLEDs = appliedLEDs
         self.desiredBlinkTiming = desiredBlinkTiming
         self.appliedBlinkTiming = appliedBlinkTiming
+        self.isBlinkTestActive = isBlinkTestActive
         self.permissions = permissions
         self.accessibilitySynthesisStatus = accessibilitySynthesisStatus
         self.lastWarning = lastWarning
