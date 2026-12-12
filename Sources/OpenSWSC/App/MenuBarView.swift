@@ -26,6 +26,16 @@ struct MenuBarView: View {
             if !snapshot.activeMacroButtons.isEmpty {
                 Text("Macros running: \(Self.names(of: snapshot.activeMacroButtons))")
             }
+            switch snapshot.macroRecording.phase {
+            case .idle:
+                EmptyView()
+            case .awaitingTarget:
+                Text("REC: Press Button 1–6 to choose target")
+                Button("Cancel Recording") { model.cancelMacroRecording() }
+            case let .recording(target, stepCount):
+                Text("REC: Recording \(target.button.physicalButton.displayName) (\(stepCount) steps)")
+                Button("Cancel Recording") { model.cancelMacroRecording() }
+            }
         }
 
         Divider()

@@ -125,6 +125,9 @@ public struct MappingEngine: Sendable {
     public private(set) var recButtonMode: RecButtonMode
     /// Whether mapping is paused (no outputs, LEDs off; controller state is still tracked).
     public private(set) var isPaused: Bool
+    /// Whether normal output synthesis is suppressed (e.g. during Stage 6 on-the-fly `REC` recording).
+    /// Controller state, debouncing, and `activeLayer` continue updating so recording sees debounced edges.
+    public private(set) var isOutputSuppressed: Bool = false
     /// The last valid physical profile switch position.
     public private(set) var profileSwitchPosition: ProfileSwitchPosition = .position1
     /// Active holds, oldest first.
@@ -241,11 +244,13 @@ public struct MappingEngine: Sendable {
         let buttons = debouncer.process(report, at: instant)
         lastRawMask = report.buttonMask
         let axes = conditioner.process(report, after: buttons, at: instant)
-        actions += apply(buttons, dispatchPresses: true)
-        actions += apply(axes, dispatchEngagements: true)
+        let dispatch = !isOutputSuppressed
+        let (buttonEvents, committedEdges) = apply(buttons, dispatchPresses: dispatch)
+        actions += buttonEvents
+        actions += apply(axes, dispatchEngagements: dispatch)
         pruneInertButtons()
         actions += updateContinuousAxes()
-        return makeOutput(actions)
+        return makeOutput(actions, committedButtonEdges: committedEdges)
     }
 
     /// Commits pending debounce edges and suppression expiries due by `instant` (no report needed).
@@ -255,12 +260,14 @@ public struct MappingEngine: Sendable {
         var actions: [EngineEvent] = []
         let observed = conditioner.observe(buttons)
         let advanced = conditioner.advance(to: instant)
-        actions += apply(buttons, dispatchPresses: true)
-        actions += apply(observed, dispatchEngagements: true)
-        actions += apply(advanced, dispatchEngagements: true)
+        let dispatch = !isOutputSuppressed
+        let (buttonEvents, committedEdges) = apply(buttons, dispatchPresses: dispatch)
+        actions += buttonEvents
+        actions += apply(observed, dispatchEngagements: dispatch)
+        actions += apply(advanced, dispatchEngagements: dispatch)
         pruneInertButtons()
         actions += updateContinuousAxes()
-        return makeOutput(actions)
+        return makeOutput(actions, committedButtonEdges: committedEdges)
     }
 
     /// Adopts `report` as the current controller state after connecting or reconnecting (boundary).
@@ -335,6 +342,26 @@ public struct MappingEngine: Sendable {
         return makeOutput(actions)
     }
 
+    /// Suppresses (boundary transition) or restores normal output dispatch without pausing LEDs or tracking.
+    ///
+    /// Used during Stage 6 on-the-fly `REC` recording so debounced `Shift` and target button presses still
+    /// flow through `committedButtonEdges` while all regular button and axis synthesis stays silent.
+    /// Controls still down when suppression lifts stay inert until released.
+    @discardableResult
+    public mutating func setOutputSuppressed(_ suppressed: Bool) -> EngineOutput {
+        guard suppressed != isOutputSuppressed else { return makeOutput([]) }
+        var actions: [EngineEvent] = []
+        if suppressed {
+            actions += boundaryReleases()
+            isOutputSuppressed = true
+        } else {
+            isOutputSuppressed = false
+            markDownButtonsInert()
+        }
+        actions += updateContinuousAxes()
+        return makeOutput(actions)
+    }
+
     /// Changes what `REC` does (boundary transition when it changes). `.macroRecorder` reserves `REC` for
     /// Stage 6, so its presses dispatch nothing here.
     @discardableResult
@@ -369,14 +396,15 @@ public struct MappingEngine: Sendable {
 
     // MARK: Internals
 
-    private func makeOutput(_ actions: [EngineEvent]) -> EngineOutput {
+    private func makeOutput(_ actions: [EngineEvent], committedButtonEdges: [ButtonEdge] = []) -> EngineOutput {
         EngineOutput(
             actions: actions,
             continuousAxes: continuousAxes,
             layer: activeLayer,
             leds: leds,
             isPaused: isPaused,
-            nextDeadline: nextDeadline
+            nextDeadline: nextDeadline,
+            committedButtonEdges: committedButtonEdges
         )
     }
 
@@ -415,25 +443,30 @@ public struct MappingEngine: Sendable {
     /// Applies new effective tuning to the debouncer and conditioner.
     private mutating func applyTuning(at instant: ContinuousClock.Instant, dispatch: Bool) -> [EngineEvent] {
         let tuning = tuning
+        let shouldDispatch = dispatch && !isOutputSuppressed
         var events: [EngineEvent] = []
         if debouncer.tuning != tuning {
             let buttons = debouncer.update(tuning: tuning, at: instant)
             let observed = conditioner.observe(buttons)
-            events += apply(buttons, dispatchPresses: dispatch)
-            events += apply(observed, dispatchEngagements: dispatch)
+            events += apply(buttons, dispatchPresses: shouldDispatch).events
+            events += apply(observed, dispatchEngagements: shouldDispatch)
         }
         if conditioner.tuning != tuning {
-            events += apply(conditioner.update(tuning: tuning, at: instant), dispatchEngagements: dispatch)
+            events += apply(conditioner.update(tuning: tuning, at: instant), dispatchEngagements: shouldDispatch)
         }
         pruneInertButtons()
         return events
     }
 
     /// Applies committed button edges in chronological order, tracking the `Shift` mask edge by edge so each
-    /// press resolves in the layer active at that instant.
-    private mutating func apply(_ update: ButtonUpdate, dispatchPresses: Bool) -> [EngineEvent] {
+    /// press resolves in the layer active at that instant. Returns the emitted actions and non-inert edges.
+    private mutating func apply(
+        _ update: ButtonUpdate,
+        dispatchPresses: Bool
+    ) -> (events: [EngineEvent], committedEdges: [ButtonEdge]) {
         var shift = update.previousShiftMask
         var events: [EngineEvent] = []
+        var committedEdges: [ButtonEdge] = []
         for edge in update.edges {
             if let bit = edge.button.shiftMaskBit {
                 if edge.kind == .pressed {
@@ -441,6 +474,7 @@ public struct MappingEngine: Sendable {
                 } else {
                     shift.remove(bit)
                 }
+                committedEdges.append(edge)
                 continue
             }
             guard let button = edge.button.mappableButton else { continue }
@@ -449,14 +483,17 @@ public struct MappingEngine: Sendable {
             case .released:
                 inertButtons.remove(button)
                 events += release(source)
+                committedEdges.append(edge)
             case .pressed:
-                guard dispatchPresses, !inertButtons.contains(button), let profile else { continue }
+                guard !inertButtons.contains(button) else { continue }
+                committedEdges.append(edge)
+                guard dispatchPresses, let profile else { continue }
                 if button == .rec, recButtonMode == .macroRecorder { continue }
                 let layer = LayerKey(position: profileSwitchPosition, shiftMask: shift)
                 events += press(source, action: LayerResolver.action(for: button, in: layer, profile: profile))
             }
         }
-        return events
+        return (events, committedEdges)
     }
 
     /// Applies discrete puck changes: releases first, then engagements in the active layer.
@@ -474,7 +511,7 @@ public struct MappingEngine: Sendable {
     }
 
     private mutating func press(_ source: EngineControlSource, action: Action) -> [EngineEvent] {
-        guard !isPaused, profile != nil else { return [] }
+        guard !isPaused, !isOutputSuppressed, profile != nil else { return [] }
         // Defensive: a control never owns two holds.
         var events = release(source)
         switch action {
@@ -509,7 +546,7 @@ public struct MappingEngine: Sendable {
     /// Recomputes continuous outputs for the active layer and emits `holdMouseButton` transitions.
     private mutating func updateContinuousAxes() -> [EngineEvent] {
         var next = ContinuousAxesSnapshot()
-        if !isPaused, let profile {
+        if !isPaused, !isOutputSuppressed, let profile {
             let axes = LayerResolver.axes(for: activeLayer, profile: profile)
             switch axes.xy {
             case let .continuousScroll(speed, invertX, invertY, curve):

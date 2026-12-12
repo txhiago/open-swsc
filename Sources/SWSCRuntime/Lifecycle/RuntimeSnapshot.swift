@@ -98,6 +98,8 @@ public struct RuntimeSnapshot: Equatable, Sendable {
     public var appliedBlinkTiming: BlinkTimingReport?
     /// `true` while a temporary hardware LED blink test is running.
     public var isBlinkTestActive: Bool
+    /// On-the-fly physical `REC` macro recording state and latest status notice (Stage 6.1).
+    public var macroRecording: MacroRecordingSnapshot
 
     // MARK: Permissions and problems
 
@@ -134,6 +136,7 @@ public struct RuntimeSnapshot: Equatable, Sendable {
         desiredBlinkTiming: BlinkTimingReport = LEDSettings.default.blinkTimingReport,
         appliedBlinkTiming: BlinkTimingReport? = nil,
         isBlinkTestActive: Bool = false,
+        macroRecording: MacroRecordingSnapshot = .idle,
         permissions: PermissionsSnapshot = .unknown,
         accessibilitySynthesisStatus: AccessibilityStatus = .unknown,
         lastWarning: DeviceSessionWarning? = nil,
@@ -162,6 +165,7 @@ public struct RuntimeSnapshot: Equatable, Sendable {
         self.desiredBlinkTiming = desiredBlinkTiming
         self.appliedBlinkTiming = appliedBlinkTiming
         self.isBlinkTestActive = isBlinkTestActive
+        self.macroRecording = macroRecording
         self.permissions = permissions
         self.accessibilitySynthesisStatus = accessibilitySynthesisStatus
         self.lastWarning = lastWarning

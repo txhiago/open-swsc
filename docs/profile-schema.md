@@ -139,12 +139,17 @@ Each profile (`defaultAxes`) and optional layer override (`axesOverride`) define
 - `schemaVersion`: `1`
 - `defaultProfileID`: `UUID?`
 - `hidOpenMode`: `"shared"` (default, verified alongside `WindowServer`) or `"seize"`
-- `recButtonMode`: `"regularButton"` (MVP v1.0 default) or `"macroRecorder"` (Stage 6 default)
+- `recButtonMode`: `"macroRecorder"` (Stage 6 default) or `"regularButton"` (MVP v1.0 mode)
 - `showAdvancedMultiShiftLayers`: `Bool` (default `false`)
 - `ignoreSelfAppForAutoSwitch`: `Bool` (default `true`)
 - `launchAtLogin`: `Bool` (default `false`, wired in Stage 6.2)
 - `globalTuning`: `HardwareTuning` (inherited by profiles unless a profile specifies an override)
 - `ledSettings`: `LEDSettings`
+- `macroRecordingSettings`: `MacroRecordingSettings` (optional in legacy schema v1 files; defaults applied when omitted):
+  - `delayMode`: `"realTime"` (default) or `"fixed"`
+  - `fixedDelayMilliseconds`: `Int` (default `30`, valid range `0...5000`; `0` omits delay steps in `"fixed"` mode)
+  - `cancelOnEscape`: `Bool` (default `true` — cancels recording when unmodified `Escape` is pressed)
+  - `timeoutSeconds`: `Int` (default `30`, valid range `5...300` — auto-cancels after inactivity)
 
 ## 4. Validation Invariants
 
@@ -153,7 +158,7 @@ Each profile (`defaultAxes`) and optional layer override (`axesOverride`) define
 2. `xyDiscreteEngage` and `rzDiscreteEngage` are in `20...500`; `xyDiscreteRelease` is in `10...(xyDiscreteEngage - 1)` and `rzDiscreteRelease` is in `10...(rzDiscreteEngage - 1)`; `xyContinuousDeadzone` and `rzContinuousDeadzone` are in `10...450`.
 3. All `DebounceConfig` values (`pressMs`, `releaseMs`) are in `0...150 ms`, and `shiftTransitionPuckSuppressionMs` is in `0...300 ms`.
 4. `blinkOnMilliseconds` and `blinkOffMilliseconds` are in `14...3468`, and their quantized units always stay within `HardwareConstants.blinkTimingRange` (`1...255`, never `0`).
-5. `MacroStep.delay(milliseconds:)` is in `0...60_000`, and `mouseClick.clickCount` is in `1...3`.
+5. `MacroStep.delay(milliseconds:)` is in `0...60_000`, `MacroRecordingSettings.fixedDelayMilliseconds` is in `0...5_000`, `MacroRecordingSettings.timeoutSeconds` is in `5...300`, and `mouseClick.clickCount` is in `1...3`.
 6. Every `LayerKey` string parses cleanly to `ProfileSwitchPosition` (`1...3`) and `ShiftMask` (`0...7`).
 7. Profile `name` is trimmed and non-empty; duplicate `associatedBundleIDs` inside a single profile are normalized (lowercased, deduplicated).
 

@@ -100,7 +100,9 @@ struct ProfileEditorView: View {
                 BindingInspectorSections(
                     profile: binding,
                     layer: LayerSelectorSections.layer(of: model),
-                    control: Binding(get: { model.selectedControl }, set: { model.selectControl($0) })
+                    control: Binding(get: { model.selectedControl }, set: { model.selectControl($0) }),
+                    settings: model.settings,
+                    onUpdateSettings: { model.updateSettings($0) }
                 )
             case .profile:
                 ProfileSettingsSections(model: model, profile: binding)

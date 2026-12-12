@@ -8,6 +8,8 @@ struct BindingInspectorSections: View {
     let profile: Binding<Profile>
     let layer: LayerKey
     let control: Binding<EditableControl>
+    var settings: AppSettings = .default
+    var onUpdateSettings: ((AppSettings) -> Void)? = nil
 
     var body: some View {
         Section {
@@ -26,8 +28,16 @@ struct BindingInspectorSections: View {
 
         switch control.wrappedValue {
         case let .button(button):
-            ButtonBindingSections(profile: profile, button: button, layer: layer)
-                .id("\(button.rawValue)-\(layer.rawValue)-\(profile.wrappedValue.id)")
+            if button == .rec, let onUpdateSettings {
+                RecButtonSettingsSection(settings: settings, onUpdateSettings: onUpdateSettings)
+            }
+            ButtonBindingSections(
+                profile: profile,
+                button: button,
+                layer: layer,
+                isRecRecorderActive: button == .rec && settings.recButtonMode == .macroRecorder
+            )
+            .id("\(button.rawValue)-\(layer.rawValue)-\(profile.wrappedValue.id)")
         case .puckXY:
             AxisBindingSections(profile: profile, layer: layer, axis: .xy)
                 .id("xy-\(layer.rawValue)-\(profile.wrappedValue.id)")
@@ -38,12 +48,128 @@ struct BindingInspectorSections: View {
     }
 }
 
+// MARK: - REC Button Mode & Recording Settings
+
+private struct RecButtonSettingsSection: View {
+    let settings: AppSettings
+    let onUpdateSettings: (AppSettings) -> Void
+
+    private var recording: MacroRecordingSettings { settings.macroRecordingSettings }
+
+    var body: some View {
+        Section {
+            Picker("REC Button Mode", selection: Binding(
+                get: { settings.recButtonMode },
+                set: { mode in
+                    guard mode != settings.recButtonMode else { return }
+                    var updated = settings
+                    updated.recButtonMode = mode
+                    onUpdateSettings(updated)
+                }
+            )) {
+                Text("On-the-Fly Macro Recorder").tag(RecButtonMode.macroRecorder)
+                Text("Regular Programmable Button").tag(RecButtonMode.regularButton)
+            }
+
+            if settings.recButtonMode == .macroRecorder {
+                EditorNote(
+                    text: "Press physical REC (red LED blinks), press Button 1–6 (hold Shift for a shifted layer), type keys on your keyboard, then press REC again to save.",
+                    systemImage: "record.circle",
+                    tint: .red
+                )
+
+                Picker("Recorded Delays", selection: Binding(
+                    get: { recording.delayMode },
+                    set: { mode in
+                        guard mode != recording.delayMode else { return }
+                        updateRecording { $0.delayMode = mode }
+                    }
+                )) {
+                    Text("Real-Time Delays").tag(MacroRecordingDelayMode.realTime)
+                    Text("Fixed Delay").tag(MacroRecordingDelayMode.fixed)
+                }
+                .pickerStyle(.segmented)
+
+                if recording.delayMode == .fixed {
+                    Stepper(
+                        value: Binding(
+                            get: { recording.fixedDelayMilliseconds },
+                            set: { value in
+                                let clamped = min(
+                                    max(value, ProfileSchema.macroRecordingFixedDelayRange.lowerBound),
+                                    ProfileSchema.macroRecordingFixedDelayRange.upperBound
+                                )
+                                guard clamped != recording.fixedDelayMilliseconds else { return }
+                                updateRecording { $0.fixedDelayMilliseconds = clamped }
+                            }
+                        ),
+                        in: ProfileSchema.macroRecordingFixedDelayRange,
+                        step: 10
+                    ) {
+                        LabeledContent("Fixed Delay") {
+                            Text(recording.fixedDelayMilliseconds == 0 ? "None (0 ms)" : "\(recording.fixedDelayMilliseconds) ms")
+                                .monospacedDigit()
+                        }
+                    }
+                }
+
+                Toggle("Cancel recording with Escape", isOn: Binding(
+                    get: { recording.cancelOnEscape },
+                    set: { enabled in
+                        guard enabled != recording.cancelOnEscape else { return }
+                        updateRecording { $0.cancelOnEscape = enabled }
+                    }
+                ))
+
+                Stepper(
+                    value: Binding(
+                        get: { recording.timeoutSeconds },
+                        set: { value in
+                            let clamped = min(
+                                max(value, ProfileSchema.macroRecordingTimeoutSecondsRange.lowerBound),
+                                ProfileSchema.macroRecordingTimeoutSecondsRange.upperBound
+                            )
+                            guard clamped != recording.timeoutSeconds else { return }
+                            updateRecording { $0.timeoutSeconds = clamped }
+                        }
+                    ),
+                    in: ProfileSchema.macroRecordingTimeoutSecondsRange,
+                    step: 5
+                ) {
+                    LabeledContent("Inactivity Timeout") {
+                        Text("\(recording.timeoutSeconds) s")
+                            .monospacedDigit()
+                    }
+                }
+            } else {
+                EditorNote(
+                    text: "REC acts as a normal programmable button in every profile. Switch back to Macro Recorder anytime to record macros from hardware.",
+                    systemImage: "button.horizontal"
+                )
+            }
+        } header: {
+            Text("REC Button (Global)")
+        } footer: {
+            Text("Applies across all profiles. On-the-fly recording requires Input Monitoring and Accessibility permissions.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func updateRecording(_ mutate: (inout MacroRecordingSettings) -> Void) {
+        var updated = settings
+        mutate(&updated.macroRecordingSettings)
+        onUpdateSettings(updated)
+    }
+}
+
 // MARK: - Buttons
 
 private struct ButtonBindingSections: View {
     let profile: Binding<Profile>
     let button: MappableButton
     let layer: LayerKey
+    var isRecRecorderActive: Bool = false
 
     @State private var labelResetToken = 0
 
@@ -55,6 +181,12 @@ private struct ButtonBindingSections: View {
         let own = own
         let action = own?.action ?? .none
         Section {
+            if isRecRecorderActive {
+                EditorNote(
+                    text: "REC is currently set to On-the-Fly Macro Recorder, so this regular button binding is inactive until you switch REC Button Mode to Regular Programmable Button.",
+                    systemImage: "info.circle"
+                )
+            }
             origin(own: own)
             CommittingTextField(
                 title: "Label",

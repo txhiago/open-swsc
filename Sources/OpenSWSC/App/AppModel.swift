@@ -190,6 +190,9 @@ final class AppModel {
         coordinator.onSnapshotChange = { [weak self] snapshot in
             self?.apply(snapshot)
         }
+        coordinator.onRecordedMacroCommit = { [weak self] target, macro in
+            self?.commitRecordedMacro(target: target, macro: macro) ?? .failed("Application state is unavailable.")
+        }
         loginItemManager.onChange = { [weak self] status in
             self?.loginItemStatus = status
             self?.loginItemError = self?.loginItemManager.lastError?.description
@@ -384,6 +387,28 @@ final class AppModel {
         coordinator.stopBlinkTest()
     }
 
+    /// Cancels an active on-the-fly `REC` macro recording session cleanly without overwriting any binding.
+    func cancelMacroRecording() {
+        coordinator.cancelMacroRecording()
+    }
+
+    /// Dismisses the latest on-the-fly macro recording status notice.
+    func dismissMacroRecordingNotice() {
+        coordinator.dismissMacroRecordingNotice()
+    }
+
+    /// Focuses the Configuration Window editor on a freshly recorded macro's profile, layer, and button.
+    func inspectRecordedMacro(target: MacroRecordingTarget) {
+        if profiles.contains(where: { $0.id == target.profileID }) {
+            selectedProfileID = target.profileID
+        }
+        followHardwareSwitch = false
+        editingSwitchPosition = target.layer.position
+        editingShiftMask = target.layer.shiftMask
+        selectedControl = .button(target.button)
+        selectedSection = .controls
+    }
+
     /// Re-checks both permissions without prompting (for example when the app becomes active).
     func refreshPermissions() {
         guard !isShutDown else { return }
@@ -456,6 +481,7 @@ final class AppModel {
                 + "Accessibility: \(snapshot.permissions.accessibility.rawValue) "
                 + "(synthesis: \(snapshot.accessibilitySynthesisStatus.rawValue))",
             "Launch at Login: \(loginItemStatus.rawValue)",
+            "REC button mode: \(settings.recButtonMode.rawValue), recording: \(Self.describe(snapshot.macroRecording.phase))",
             "Profile: \(snapshot.activeProfile?.name ?? "none") (\(Self.describe(snapshot.profileResolutionReason))), "
                 + "\(profiles.count) profile(s)",
             "Switch: \(snapshot.profileSwitchPosition.rawValue), layer: \(snapshot.activeLayer), "
@@ -514,6 +540,18 @@ final class AppModel {
         return names.joined(separator: " + ")
     }
 
+    /// Short description of the on-the-fly `REC` recording phase for diagnostics.
+    static func describe(_ phase: MacroRecordingPhase) -> String {
+        switch phase {
+        case .idle:
+            return "idle"
+        case .awaitingTarget:
+            return "awaiting target button"
+        case let .recording(target, stepCount):
+            return "recording \(target.button.rawValue) in \(target.layer.rawValue) (\(stepCount) steps)"
+        }
+    }
+
     // MARK: Private
 
     private func apply(_ newSnapshot: RuntimeSnapshot) {
@@ -521,6 +559,29 @@ final class AppModel {
         // While following, the edited position mirrors the switch, so turning following off keeps it.
         if followHardwareSwitch, editingSwitchPosition != newSnapshot.profileSwitchPosition {
             editingSwitchPosition = newSnapshot.profileSwitchPosition
+        }
+    }
+
+    /// Persists an on-the-fly recorded macro into its target profile, layer, and button via `ProfileStore`.
+    private func commitRecordedMacro(target: MacroRecordingTarget, macro: MacroDefinition) -> MacroCommitResult {
+        guard !isShutDown else { return .failed("OpenSWSC is shutting down.") }
+        guard let existing = profiles.first(where: { $0.id == target.profileID }) else {
+            return .failed("The profile being recorded into was removed.")
+        }
+        let updated = ProfileEdits.setting(
+            ButtonBinding(label: nil, action: .macro(macro)),
+            for: target.button,
+            in: target.layer,
+            of: existing
+        )
+        do {
+            let saved = try store.saveProfile(updated)
+            lastStoreError = nil
+            upsert(saved)
+            return .saved
+        } catch {
+            // Surface commit save failures through `MacroRecordingBanner` only, avoiding a duplicate `StoreErrorBanner`.
+            return .failed("Could not save \"\(existing.name)\": \(error)")
         }
     }
 

@@ -42,6 +42,10 @@ public final class RuntimeCoordinator {
     public private(set) var snapshot: RuntimeSnapshot = .initial
     /// Called once per distinct snapshot, after the change that produced it is complete.
     public var onSnapshotChange: (@MainActor (RuntimeSnapshot) -> Void)?
+    /// Called when on-the-fly `REC` recording commits a new macro. The app wires this to persist via
+    /// `ProfileStore` and call `updateProfiles(_:)`; when `nil`, the coordinator updates its in-memory
+    /// `collection.profiles` directly.
+    public var onRecordedMacroCommit: (@MainActor (MacroRecordingTarget, MacroDefinition) -> MacroCommitResult)?
     /// `true` between `start()` and `stop()`.
     public private(set) var isRunning = false
     /// The profiles and settings in use.
@@ -57,6 +61,7 @@ public final class RuntimeCoordinator {
     let session: DeviceSessionManager
     let synthesizer: any EventSynthesizing
     let macroRunner: MacroRunner
+    let macroRecordingCoordinator: MacroRecordingCoordinator
     let ticker: ContinuousAxisTicker
     let frontmostAppMonitor: FrontmostAppMonitor
     let permissionsMonitor: PermissionsMonitor
@@ -114,6 +119,7 @@ public final class RuntimeCoordinator {
         frontmostAppMonitor: FrontmostAppMonitor,
         permissionsMonitor: PermissionsMonitor,
         profileResolver: ProfileResolver = ProfileResolver(),
+        globalKeyRecorder: (any GlobalKeyRecording)? = nil,
         scheduler: any MacroScheduling = TaskMacroScheduler(),
         now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
         tickerConfiguration: ContinuousAxisTicker.Configuration = .default,
@@ -150,6 +156,12 @@ public final class RuntimeCoordinator {
             synthesizer: synthesizer,
             scheduler: scheduler,
             zeroDelayRepeatInterval: zeroDelayRepeatInterval
+        )
+        macroRecordingCoordinator = MacroRecordingCoordinator(
+            settings: settings.macroRecordingSettings,
+            recorder: globalKeyRecorder ?? LiveGlobalKeyRecorder(now: now),
+            scheduler: scheduler,
+            now: now
         )
         ticker = ContinuousAxisTicker(
             synthesizer: synthesizer,
@@ -219,8 +231,10 @@ public final class RuntimeCoordinator {
                 // desired state, so the base-layer indicators never flash before going dark.
                 session.stop(turnOffLEDs: true)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .stopped)
             } else {
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .stopped)
                 session.stop(turnOffLEDs: false)
             }
             isSuspendedForSleep = false
@@ -238,6 +252,7 @@ public final class RuntimeCoordinator {
             if paused {
                 cancelBlinkTestTimer()
                 runBoundary { $0.setPaused(true) }
+                macroRecordingCoordinator.cancel(reason: .paused)
             } else {
                 apply(engine.setPaused(false))
             }
@@ -286,10 +301,18 @@ public final class RuntimeCoordinator {
                 session.setBlinkTiming(newSettings.ledSettings.blinkTimingReport)
                 apply(engine.setLEDSettings(newSettings.ledSettings))
             }
+            if newSettings.macroRecordingSettings != old.macroRecordingSettings {
+                macroRecordingCoordinator.updateSettings(newSettings.macroRecordingSettings)
+            }
+            let recModeDisabled = newSettings.recButtonMode != old.recButtonMode
+                && newSettings.recButtonMode != .macroRecorder
             if newSettings.recButtonMode != old.recButtonMode {
                 runBoundary { $0.setRecButtonMode(newSettings.recButtonMode) }
             }
-            reResolveProfile()
+            reResolveProfile(recordingCancelReason: recModeDisabled ? .recModeChanged : .profileChanged)
+            if recModeDisabled {
+                macroRecordingCoordinator.cancel(reason: .recModeChanged)
+            }
             if newSettings.hidOpenMode != old.hidOpenMode {
                 session.setOpenMode(newSettings.hidOpenMode)
             }
@@ -311,14 +334,30 @@ public final class RuntimeCoordinator {
     /// `true` while a temporary hardware LED blink test is active.
     public var isBlinkTestActive: Bool { isBlinkTestRunning }
 
+    /// Cancels an active on-the-fly macro recording session cleanly without modifying any binding.
+    public func cancelMacroRecording() {
+        batch {
+            macroRecordingCoordinator.cancel(reason: .userCancelled)
+        }
+    }
+
+    /// Clears the last on-the-fly macro recording status notice.
+    public func dismissMacroRecordingNotice() {
+        batch {
+            macroRecordingCoordinator.dismissNotice()
+        }
+    }
+
     /// Temporarily blinks every hardware LED (`Button 1...6` amber and `REC` red) using the current
     /// `LEDSettings` blink cadence, then restores the normal LED state after `duration`.
     ///
     /// Calling again while active restarts the timer. Returns `false` (no-op) when stopped, sleeping,
-    /// paused, disconnected, or `duration <= .zero`.
+    /// paused, recording a macro, disconnected, or `duration <= .zero`.
     @discardableResult
     public func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
-        guard isRunning, !isSuspendedForSleep, !engine.isPaused, session.state.isConnected, duration > .zero else {
+        guard isRunning, !isSuspendedForSleep, !engine.isPaused,
+              !macroRecordingCoordinator.isActive, session.state.isConnected, duration > .zero
+        else {
             return false
         }
         batch {
@@ -414,6 +453,12 @@ public final class RuntimeCoordinator {
         macroRunner.onActiveButtonsChange = { [weak self] buttons in
             self?.handleActiveMacroButtons(buttons)
         }
+        macroRecordingCoordinator.onStateChange = { [weak self] _ in
+            self?.handleMacroRecordingStateChange()
+        }
+        macroRecordingCoordinator.onCommitMacro = { [weak self] target, macro in
+            self?.handleCommitRecordedMacro(target: target, macro: macro) ?? .failed("Runtime is unavailable.")
+        }
         ticker.onAccessibilityNotTrusted = { [weak self] in
             self?.handleAccessibilityNotTrusted()
         }
@@ -448,7 +493,9 @@ public final class RuntimeCoordinator {
         guard isRunning, !isSuspendedForSleep else { return }
         batch {
             lastReport = report
-            apply(engine.process(report: report, at: instant))
+            let output = engine.process(report: report, at: instant)
+            apply(output)
+            processRecordingEdges(from: output)
         }
     }
 
@@ -456,9 +503,10 @@ public final class RuntimeCoordinator {
         batch {
             lastReport = nil
             cancelBlinkTestTimer()
-            // During `stop()` the boundary already ran.
+            // During `stop()`, the boundary and recording cancellation are handled by `stop()` itself.
             guard isRunning else { return }
             runBoundary { $0.reset() }
+            macroRecordingCoordinator.cancel(reason: .deviceDisconnected)
         }
     }
 
@@ -484,17 +532,19 @@ public final class RuntimeCoordinator {
     private func handleWillSleep() {
         guard isRunning, !isSuspendedForSleep else { return }
         batch {
+            isSuspendedForSleep = true
             lastReport = nil
             cancelBlinkTestTimer()
             if collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep {
                 // LEDs off and writes deferred first, so the boundary's LED update writes nothing until wake.
                 session.prepareForSleep(turnOffLEDs: true)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .systemSleep)
             } else {
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .systemSleep)
                 session.prepareForSleep(turnOffLEDs: false)
             }
-            isSuspendedForSleep = true
         }
     }
 
@@ -517,6 +567,16 @@ public final class RuntimeCoordinator {
             let previous = lastPermissions
             lastPermissions = permissions
             reconcileAccessibility()
+            if macroRecordingCoordinator.isActive {
+                let missingInput = permissions.inputMonitoring != .granted
+                let missingAccessibility = permissions.accessibility != .trusted || isAccessibilityBlocked
+                if missingInput || missingAccessibility {
+                    macroRecordingCoordinator.cancel(reason: .permissionsMissing(
+                        missingInputMonitoring: missingInput,
+                        missingAccessibility: missingAccessibility
+                    ))
+                }
+            }
             if isRunning, previous.inputMonitoring != .granted, permissions.inputMonitoring == .granted,
                case .error = session.state {
                 session.retryConnect()
@@ -560,6 +620,12 @@ public final class RuntimeCoordinator {
                     engine.reset()
                 }
             }
+            if macroRecordingCoordinator.isActive {
+                macroRecordingCoordinator.cancel(reason: .permissionsMissing(
+                    missingInputMonitoring: permissionsMonitor.snapshot.inputMonitoring != .granted,
+                    missingAccessibility: true
+                ))
+            }
         }
     }
 
@@ -590,7 +656,7 @@ public final class RuntimeCoordinator {
 
     // MARK: - Profile resolution
 
-    private func reResolveProfile() {
+    private func reResolveProfile(recordingCancelReason: MacroRecordingCancelReason = .profileChanged) {
         let resolution = profileResolver.resolve(
             collection: collection,
             activeBundleID: frontmostApp?.bundleIdentifier,
@@ -602,6 +668,7 @@ public final class RuntimeCoordinator {
         let instant = now()
         if resolution.profile != engine.profile {
             runBoundary { $0.setProfile(resolution.profile, globalTuning: globalTuning, at: instant) }
+            macroRecordingCoordinator.cancel(reason: recordingCancelReason)
         } else if globalTuning != engine.globalTuning {
             // Tuning only: holds survive; the new thresholds and debounce apply immediately.
             apply(engine.setGlobalTuning(globalTuning, at: instant))
@@ -711,8 +778,93 @@ public final class RuntimeCoordinator {
         deadlineWork = scheduler.schedule(after: delay) { [weak self] in
             guard let self, self.deadlineGeneration == generation else { return }
             self.deadlineWork = nil
-            self.batch { self.apply(self.engine.advance(to: self.now())) }
+            self.batch {
+                let output = self.engine.advance(to: self.now())
+                self.apply(output)
+                self.processRecordingEdges(from: output)
+            }
         }
+    }
+
+    // MARK: - On-the-fly REC macro recording
+
+    private func processRecordingEdges(from output: EngineOutput) {
+        guard isRunning, !isSuspendedForSleep, !engine.isPaused else { return }
+        let pressEdges = output.committedButtonEdges.filter { $0.kind == .pressed }
+        guard !pressEdges.isEmpty else { return }
+
+        if macroRecordingCoordinator.isActive {
+            for edge in pressEdges {
+                guard macroRecordingCoordinator.isActive else { break }
+                if edge.button == .rec {
+                    handleRecPress(at: edge.instant)
+                } else if let mappable = edge.button.mappableButton {
+                    macroRecordingCoordinator.handleButtonPress(mappable, in: engine.activeLayer, at: edge.instant)
+                }
+            }
+        } else if collection.settings.recButtonMode == .macroRecorder,
+                  let recEdge = pressEdges.first(where: { $0.button == .rec })
+        {
+            handleRecPress(at: recEdge.instant)
+        }
+    }
+
+    private func handleRecPress(at instant: ContinuousClock.Instant) {
+        if !macroRecordingCoordinator.isActive {
+            let currentPermissions = permissionsMonitor.refresh()
+            let synthStatus = synthesizer.refreshAccessibilityStatus()
+            reconcileAccessibility()
+            macroRecordingCoordinator.handleRecPress(
+                activeProfileID: engine.profile?.id,
+                permissions: currentPermissions,
+                synthesizerAccessibility: synthStatus,
+                at: instant
+            )
+        } else {
+            macroRecordingCoordinator.handleRecPress(
+                activeProfileID: engine.profile?.id,
+                permissions: permissionsMonitor.snapshot,
+                synthesizerAccessibility: synthesizer.accessibilityStatus,
+                at: instant
+            )
+        }
+    }
+
+    private func handleMacroRecordingStateChange() {
+        batch {
+            if macroRecordingCoordinator.isActive {
+                cancelBlinkTestTimer()
+                session.setBlinkTiming(collection.settings.ledSettings.blinkTimingReport)
+                if !engine.isOutputSuppressed {
+                    runBoundary { $0.setOutputSuppressed(true) }
+                }
+                syncDesiredLEDState()
+            } else if engine.isOutputSuppressed {
+                apply(engine.setOutputSuppressed(false))
+            } else {
+                syncDesiredLEDState()
+            }
+        }
+    }
+
+    private func handleCommitRecordedMacro(
+        target: MacroRecordingTarget,
+        macro: MacroDefinition
+    ) -> MacroCommitResult {
+        if let onRecordedMacroCommit {
+            return onRecordedMacroCommit(target, macro)
+        }
+        guard let index = collection.profiles.firstIndex(where: { $0.id == target.profileID }) else {
+            return .failed("The active profile is no longer available.")
+        }
+        var updated = collection.profiles
+        var profile = updated[index]
+        var layer = profile.layers[target.layer] ?? Layer()
+        layer.buttons[target.button] = ButtonBinding(label: nil, action: .macro(macro))
+        profile.layers[target.layer] = layer
+        updated[index] = profile
+        updateProfiles(updated)
+        return .saved
     }
 
     private func cancelDeadline() {
@@ -725,7 +877,13 @@ public final class RuntimeCoordinator {
     var isDeadlineArmed: Bool { deadlineWork != nil }
 
     private func syncDesiredLEDState() {
-        session.setLEDState(isBlinkTestRunning ? Self.blinkTestLEDState : engine.leds)
+        if let recordingLEDs = macroRecordingCoordinator.ledOverride {
+            session.setLEDState(recordingLEDs)
+        } else if isBlinkTestRunning {
+            session.setLEDState(Self.blinkTestLEDState)
+        } else {
+            session.setLEDState(engine.leds)
+        }
     }
 
     private func cancelBlinkTestTimer() {
@@ -800,6 +958,7 @@ public final class RuntimeCoordinator {
             desiredBlinkTiming: session.blinkTiming,
             appliedBlinkTiming: session.lastWrittenBlinkTiming,
             isBlinkTestActive: isBlinkTestRunning,
+            macroRecording: macroRecordingCoordinator.snapshot,
             permissions: permissionsMonitor.snapshot,
             accessibilitySynthesisStatus: synthesizer.accessibilityStatus,
             lastWarning: session.lastWarning,

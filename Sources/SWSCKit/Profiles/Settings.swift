@@ -224,10 +224,72 @@ public struct LEDSettings: Codable, Hashable, Sendable {
 
 /// What the physical `REC` button does (ADR-0001).
 public enum RecButtonMode: String, CaseIterable, Codable, Hashable, Sendable {
-    /// `REC` is a regular programmable button (MVP v1.0 default).
+    /// `REC` is a regular programmable button (MVP v1.0 mode).
     case regularButton
-    /// `REC` starts on-the-fly macro recording (Stage 6).
+    /// `REC` starts on-the-fly macro recording (Stage 6 default).
     case macroRecorder
+}
+
+/// How delays between captured keystrokes are recorded during on-the-fly `REC` macro recording (Stage 6).
+public enum MacroRecordingDelayMode: String, CaseIterable, Codable, Hashable, Sendable {
+    /// Records the actual elapsed time between key events (clamped to `ProfileSchema.macroDelayMillisecondsRange`).
+    case realTime
+    /// Inserts `MacroRecordingSettings.fixedDelayMilliseconds` between key events (`0` omits delay steps).
+    case fixed
+}
+
+/// Settings for on-the-fly macro recording triggered by the physical `REC` button (Stage 6).
+public struct MacroRecordingSettings: Codable, Hashable, Sendable {
+    /// Whether recorded macros preserve real-time keystroke timing or use a fixed delay.
+    public var delayMode: MacroRecordingDelayMode
+    /// Delay inserted between key events in `.fixed` mode (`0...5_000` ms, default `30`).
+    public var fixedDelayMilliseconds: Int
+    /// Pressing `Escape` (without modifiers) while recording cancels cleanly without saving (default `true`).
+    public var cancelOnEscape: Bool
+    /// Inactivity timeout in seconds before awaiting-target or recording cancels automatically (`5...300`, default `30`).
+    public var timeoutSeconds: Int
+
+    public init(
+        delayMode: MacroRecordingDelayMode = .realTime,
+        fixedDelayMilliseconds: Int = 30,
+        cancelOnEscape: Bool = true,
+        timeoutSeconds: Int = 30
+    ) {
+        self.delayMode = delayMode
+        self.fixedDelayMilliseconds = fixedDelayMilliseconds
+        self.cancelOnEscape = cancelOnEscape
+        self.timeoutSeconds = timeoutSeconds
+    }
+
+    /// The documented defaults for Stage 6 on-the-fly recording.
+    public static let `default` = MacroRecordingSettings()
+
+    private enum CodingKeys: String, CodingKey {
+        case delayMode, fixedDelayMilliseconds, cancelOnEscape, timeoutSeconds
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        delayMode = try container.decode(MacroRecordingDelayMode.self, forKey: .delayMode)
+        fixedDelayMilliseconds = try container.decode(Int.self, forKey: .fixedDelayMilliseconds)
+        cancelOnEscape = try container.decode(Bool.self, forKey: .cancelOnEscape)
+        timeoutSeconds = try container.decode(Int.self, forKey: .timeoutSeconds)
+        try validate(at: decoder.validationPath)
+    }
+
+    /// Validates `fixedDelayMilliseconds` (`0...5_000`) and `timeoutSeconds` (`5...300`).
+    public func validate(at path: ValidationPath = ValidationPath()) throws(ProfileStoreError) {
+        try Validate.range(
+            fixedDelayMilliseconds,
+            ProfileSchema.macroRecordingFixedDelayRange,
+            path.appending("fixedDelayMilliseconds")
+        )
+        try Validate.range(
+            timeoutSeconds,
+            ProfileSchema.macroRecordingTimeoutSecondsRange,
+            path.appending("timeoutSeconds")
+        )
+    }
 }
 
 extension HIDOpenMode: Codable {}
@@ -245,17 +307,20 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Inherited by profiles without a `tuningOverride`.
     public var globalTuning: HardwareTuning
     public var ledSettings: LEDSettings
+    /// Settings for Stage 6 on-the-fly `REC` macro recording (optional in legacy schema v1 files).
+    public var macroRecordingSettings: MacroRecordingSettings
 
     public init(
         schemaVersion: Int = ProfileSchema.currentVersion,
         defaultProfileID: UUID? = nil,
         hidOpenMode: HIDOpenMode = .shared,
-        recButtonMode: RecButtonMode = .regularButton,
+        recButtonMode: RecButtonMode = .macroRecorder,
         showAdvancedMultiShiftLayers: Bool = false,
         ignoreSelfAppForAutoSwitch: Bool = true,
         launchAtLogin: Bool = false,
         globalTuning: HardwareTuning = .default,
-        ledSettings: LEDSettings = .default
+        ledSettings: LEDSettings = .default,
+        macroRecordingSettings: MacroRecordingSettings = .default
     ) {
         self.schemaVersion = schemaVersion
         self.defaultProfileID = defaultProfileID
@@ -266,6 +331,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.launchAtLogin = launchAtLogin
         self.globalTuning = globalTuning
         self.ledSettings = ledSettings
+        self.macroRecordingSettings = macroRecordingSettings
     }
 
     /// The documented defaults (`docs/profile-schema.md` Section 3.3).
@@ -273,7 +339,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, defaultProfileID, hidOpenMode, recButtonMode, showAdvancedMultiShiftLayers
-        case ignoreSelfAppForAutoSwitch, launchAtLogin, globalTuning, ledSettings
+        case ignoreSelfAppForAutoSwitch, launchAtLogin, globalTuning, ledSettings, macroRecordingSettings
     }
 
     public init(from decoder: any Decoder) throws {
@@ -289,6 +355,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         launchAtLogin = try container.decode(Bool.self, forKey: .launchAtLogin)
         globalTuning = try container.decode(HardwareTuning.self, forKey: .globalTuning)
         ledSettings = try container.decode(LEDSettings.self, forKey: .ledSettings)
+        // Backwards compatible with MVP v1.0 `settings.json` files that predate Stage 6.
+        macroRecordingSettings = try container.decodeIfPresent(
+            MacroRecordingSettings.self, forKey: .macroRecordingSettings
+        ) ?? .default
         try validate(at: decoder.validationPath)
     }
 
@@ -303,6 +373,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         try container.encode(launchAtLogin, forKey: .launchAtLogin)
         try container.encode(globalTuning, forKey: .globalTuning)
         try container.encode(ledSettings, forKey: .ledSettings)
+        try container.encode(macroRecordingSettings, forKey: .macroRecordingSettings)
     }
 
     /// Validates every Section 4 invariant that applies to settings.
@@ -310,6 +381,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         try ProfileSchema.checkVersion(schemaVersion)
         try globalTuning.validate(at: path.appending("globalTuning"))
         try ledSettings.validate(at: path.appending("ledSettings"))
+        try macroRecordingSettings.validate(at: path.appending("macroRecordingSettings"))
     }
 }
 

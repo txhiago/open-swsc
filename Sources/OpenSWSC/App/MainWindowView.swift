@@ -29,6 +29,22 @@ struct MainWindowView: View {
                 if let error = model.lastStoreError {
                     StoreErrorBanner(message: error) { model.lastStoreError = nil }
                 }
+                if model.snapshot.macroRecording.isActive || model.snapshot.macroRecording.lastNotice != nil {
+                    MacroRecordingBanner(
+                        recording: model.snapshot.macroRecording,
+                        cancelOnEscape: model.settings.macroRecordingSettings.cancelOnEscape,
+                        onCancel: { model.cancelMacroRecording() },
+                        onDismiss: { model.dismissMacroRecordingNotice() },
+                        onInspect: { target in
+                            model.inspectRecordedMacro(target: target)
+                            model.dismissMacroRecordingNotice()
+                        },
+                        onReviewPermissions: {
+                            model.selectedSection = .permissions
+                            model.dismissMacroRecordingNotice()
+                        }
+                    )
+                }
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -118,5 +134,106 @@ private struct StoreErrorBanner: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.red.opacity(0.1))
+    }
+}
+
+/// Live on-the-fly `REC` recording status, save confirmation, or cancellation/permission notice.
+private struct MacroRecordingBanner: View {
+    let recording: MacroRecordingSnapshot
+    let cancelOnEscape: Bool
+    let onCancel: () -> Void
+    let onDismiss: () -> Void
+    let onInspect: (MacroRecordingTarget) -> Void
+    let onReviewPermissions: () -> Void
+
+    var body: some View {
+        switch recording.phase {
+        case .awaitingTarget:
+            banner(
+                icon: "record.circle",
+                tint: .red,
+                text: "Macro Recording: Press Button 1–6 on the controller (hold Shift for a shifted layer), or press REC again to cancel."
+            ) {
+                Button("Cancel", action: onCancel)
+            }
+
+        case let .recording(target, stepCount):
+            let escapeHint = cancelOnEscape ? " or Esc to cancel" : ""
+            banner(
+                icon: "record.circle.fill",
+                tint: .red,
+                text: "Recording \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer))) · \(stepCount) step\(stepCount == 1 ? "" : "s"). Type keys, then press REC to save\(escapeHint)."
+            ) {
+                Button("Cancel", action: onCancel)
+            }
+
+        case .idle:
+            if let notice = recording.lastNotice {
+                noticeBanner(notice)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func noticeBanner(_ notice: MacroRecordingNotice) -> some View {
+        switch notice {
+        case let .saved(target, macroName, stepCount):
+            banner(
+                icon: "checkmark.circle.fill",
+                tint: .green,
+                text: "Saved \"\(macroName)\" (\(stepCount) step\(stepCount == 1 ? "" : "s")) to \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer)))."
+            ) {
+                Button("Inspect") { onInspect(target) }
+                Button("Dismiss", action: onDismiss)
+            }
+
+        case let .cancelled(reason):
+            switch reason {
+            case .permissionsMissing, .recorderStartFailed:
+                banner(
+                    icon: "exclamationmark.triangle.fill",
+                    tint: .orange,
+                    text: MacroRecordingCoordinator.describeCancelReason(reason)
+                ) {
+                    Button("Review Permissions", action: onReviewPermissions)
+                    Button("Dismiss", action: onDismiss)
+                }
+            case .saveFailed:
+                banner(
+                    icon: "xmark.octagon.fill",
+                    tint: .red,
+                    text: MacroRecordingCoordinator.describeCancelReason(reason)
+                ) {
+                    Button("Dismiss", action: onDismiss)
+                }
+            default:
+                banner(
+                    icon: "info.circle.fill",
+                    tint: .secondary,
+                    text: MacroRecordingCoordinator.describeCancelReason(reason)
+                ) {
+                    Button("Dismiss", action: onDismiss)
+                }
+            }
+        }
+    }
+
+    private func banner<Actions: View>(
+        icon: String,
+        tint: Color,
+        text: String,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+            Text(text)
+                .lineLimit(3)
+            Spacer()
+            actions()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(tint.opacity(0.11))
     }
 }
