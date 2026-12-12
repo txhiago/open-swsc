@@ -9,6 +9,15 @@ import SWSCKit
 /// `ContinuousAxisTicker`, LED sync), driven by `FrontmostAppMonitor`, `ProfileResolver`, and
 /// `PermissionsMonitor`, and observed through `RuntimeSnapshot`.
 ///
+/// **Accessibility.** The blocked state is reconciled from the live status (the synthesizer's check and the
+/// monitored permission) on `start()`, wake, every permission change, `refreshPermissions()`, and
+/// `requestAccessibility()`, and is entered at once when a synthesis request, a ticker tick, or a macro step is
+/// refused. While blocked, nothing is pressed: press-type actions (including the re-press of a continuous
+/// `holdMouseButton`) are not dispatched, the ticker is stopped, and macros are cancelled; releases still go
+/// out. A refused press re-checks the status, so access that comes back between two permission polls is
+/// noticed on the next control press. Leaving the blocked state resyncs the engine with the controller
+/// (held buttons stay inert, a still-deflected continuous drag presses its button again).
+///
 /// **Pipeline.** Every engine call goes through one path: perform `EngineOutput.actions` strictly in order,
 /// feed the continuous axes to the ticker, write the engine's LED state, re-arm the one-shot deadline timer
 /// for `MappingEngine.nextDeadline` (so a trailing `Shift` release debounce or a puck suppression window
@@ -64,8 +73,9 @@ public final class RuntimeCoordinator {
     /// The latest Input Report of the current connection (`nil` while disconnected, suspended, or stopped).
     private var lastReport: InputReport?
     private var isSuspendedForSleep = false
-    /// Set by the first refused synthesis (or permission check) so the cleanup runs once per revocation.
-    private var isAccessibilityBlocked = false
+    /// `true` while event synthesis is blocked by missing Accessibility access: set by the first refused
+    /// request or a failed check (so the cleanup runs once per revocation), cleared by a check that passes.
+    private(set) var isAccessibilityBlocked = false
     private var lastPermissions: PermissionsSnapshot = .unknown
 
     private var deadlineWork: (any MacroScheduledWork)?
@@ -116,11 +126,21 @@ public final class RuntimeCoordinator {
         self.scheduler = scheduler
         self.now = now
         self.permissionPollingInterval = permissionPollingInterval
+        let resolution = profileResolver.resolve(collection: collection, activeBundleID: nil)
+        resolutionReason = resolution.reason
+        let engine = MappingEngine(
+            profile: resolution.profile,
+            globalTuning: settings.globalTuning,
+            ledSettings: settings.ledSettings,
+            recButtonMode: settings.recButtonMode
+        )
+        self.engine = engine
+        // Seeded with the profile's indicators, so they show even when the first GetReport fails.
         session = DeviceSessionManager(
             transport: transport,
             openMode: settings.hidOpenMode,
             blinkTiming: settings.ledSettings.blinkTimingReport,
-            ledState: .allOff,
+            ledState: engine.leds,
             now: now
         )
         macroRunner = MacroRunner(
@@ -133,14 +153,6 @@ public final class RuntimeCoordinator {
             scheduler: scheduler,
             configuration: tickerConfiguration,
             now: now
-        )
-        let resolution = profileResolver.resolve(collection: collection, activeBundleID: nil)
-        resolutionReason = resolution.reason
-        engine = MappingEngine(
-            profile: resolution.profile,
-            globalTuning: settings.globalTuning,
-            ledSettings: settings.ledSettings,
-            recButtonMode: settings.recButtonMode
         )
         lastNotified = .initial
         wireCallbacks()
@@ -178,8 +190,11 @@ public final class RuntimeCoordinator {
             } else {
                 permissionsMonitor.refresh()
             }
-            synthesizer.refreshAccessibilityStatus()
+            // Before connecting, so a denied Accessibility already blocks the initial sync.
+            reconcileAccessibility()
             guard isRunning else { return }
+            // The desired LEDs may be stale after `stop()`; they also apply when the first GetReport fails.
+            session.setLEDState(engine.leds)
             session.start()
         }
     }
@@ -194,8 +209,15 @@ public final class RuntimeCoordinator {
             frontmostAppMonitor.stop()
             permissionsMonitor.stopPolling()
             lastReport = nil
-            runBoundary { $0.reset() }
-            session.stop(turnOffLEDs: collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep)
+            if collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep {
+                // LEDs off and the controller closed first: the boundary's LED update then only records the
+                // desired state, so the base-layer indicators never flash before going dark.
+                session.stop(turnOffLEDs: true)
+                runBoundary { $0.reset() }
+            } else {
+                runBoundary { $0.reset() }
+                session.stop(turnOffLEDs: false)
+            }
             isSuspendedForSleep = false
             isAccessibilityBlocked = false
         }
@@ -280,8 +302,8 @@ public final class RuntimeCoordinator {
     public func refreshPermissions() -> PermissionsSnapshot {
         var result = PermissionsSnapshot.unknown
         batch {
-            synthesizer.refreshAccessibilityStatus()
             result = permissionsMonitor.refresh()
+            reconcileAccessibility()
         }
         return result
     }
@@ -300,7 +322,7 @@ public final class RuntimeCoordinator {
         var result = PermissionsSnapshot.unknown
         batch {
             result = permissionsMonitor.requestAccessibility()
-            synthesizer.refreshAccessibilityStatus()
+            reconcileAccessibility()
         }
         return result
     }
@@ -388,6 +410,11 @@ public final class RuntimeCoordinator {
     private func handleActiveMacroButtons(_ buttons: Set<MappableButton>) {
         batch {
             engine.activeMacroButtons = buttons
+            if synthesizer.accessibilityStatus == .notTrusted {
+                // A macro step was refused (for example after a delay step): clean up the other holds and the
+                // ticker now, not at the next permission poll.
+                handleAccessibilityNotTrusted()
+            }
             session.setLEDState(engine.leds)
         }
     }
@@ -403,9 +430,15 @@ public final class RuntimeCoordinator {
         guard isRunning, !isSuspendedForSleep else { return }
         batch {
             lastReport = nil
-            runBoundary { $0.reset() }
+            if collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep {
+                // LEDs off and writes deferred first, so the boundary's LED update writes nothing until wake.
+                session.prepareForSleep(turnOffLEDs: true)
+                runBoundary { $0.reset() }
+            } else {
+                runBoundary { $0.reset() }
+                session.prepareForSleep(turnOffLEDs: false)
+            }
             isSuspendedForSleep = true
-            session.prepareForSleep(turnOffLEDs: collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep)
         }
     }
 
@@ -413,8 +446,9 @@ public final class RuntimeCoordinator {
         guard isRunning else { return }
         batch {
             isSuspendedForSleep = false
-            synthesizer.refreshAccessibilityStatus()
             permissionsMonitor.refresh()
+            // Before the resync, so a revocation during sleep blocks it.
+            reconcileAccessibility()
             guard isRunning else { return }
             // Re-reads the controller state (`onInitialReport` -> `synchronize`) and re-applies blink timing
             // and LEDs, or reconnects.
@@ -426,18 +460,7 @@ public final class RuntimeCoordinator {
         batch {
             let previous = lastPermissions
             lastPermissions = permissions
-            synthesizer.refreshAccessibilityStatus()
-            switch permissions.accessibility {
-            case .notTrusted:
-                handleAccessibilityNotTrusted()
-            case .trusted:
-                if isAccessibilityBlocked {
-                    isAccessibilityBlocked = false
-                    syncTicker()
-                }
-            case .unknown:
-                break
-            }
+            reconcileAccessibility()
             if isRunning, previous.inputMonitoring != .granted, permissions.inputMonitoring == .granted,
                case .error = session.state {
                 session.retryConnect()
@@ -445,9 +468,29 @@ public final class RuntimeCoordinator {
         }
     }
 
+    // MARK: - Accessibility
+
+    /// `true` when either the synthesizer's live check or the monitored permission reports `.notTrusted`.
+    private func isAccessibilityRefused() -> Bool {
+        synthesizer.refreshAccessibilityStatus() == .notTrusted
+            || permissionsMonitor.snapshot.accessibility == .notTrusted
+    }
+
+    /// Brings `isAccessibilityBlocked` in line with the live status: blocks (with the safety cleanup) or
+    /// resumes. Not needed while stopped (`start()` reconciles).
+    private func reconcileAccessibility() {
+        guard isRunning else { return }
+        if isAccessibilityRefused() {
+            handleAccessibilityNotTrusted()
+        } else {
+            resumeAfterAccessibilityGrant()
+        }
+    }
+
     /// Runs the safety cleanup once per revocation: macros, ticker, holds, and `releaseAll()`. Holds are
-    /// released through a boundary sync with the current controller state, so controls still held stay
-    /// inert until they are released.
+    /// released through a boundary sync with the current controller state, so the snapshot keeps showing
+    /// the held controls; the sync's re-press of a continuous `holdMouseButton` is not dispatched while
+    /// blocked.
     private func handleAccessibilityNotTrusted() {
         guard !isAccessibilityBlocked else { return }
         isAccessibilityBlocked = true
@@ -462,6 +505,31 @@ public final class RuntimeCoordinator {
                 }
             }
         }
+    }
+
+    /// Leaves the blocked state. While connected, a resync boundary makes the engine match what is really
+    /// held (nothing): held buttons stay inert until released, and a still-deflected continuous
+    /// `holdMouseButton` presses its button again, so the ticker resumes button-matched dragging.
+    private func resumeAfterAccessibilityGrant() {
+        guard isAccessibilityBlocked else { return }
+        isAccessibilityBlocked = false
+        batch {
+            if isRunning, !isSuspendedForSleep, session.state.isConnected, let report = lastReport {
+                let instant = now()
+                runBoundary { $0.synchronize(with: report, at: instant) }
+            } else {
+                syncTicker()
+            }
+        }
+    }
+
+    /// A press while blocked: instead of dispatching it, re-checks access. When the synthesizer is trusted
+    /// again (re-granted between two polls), the monitor is refreshed too, so the snapshot and its guidance
+    /// clear now, and output resumes (the control that pressed stays inert until released).
+    private func probeAccessibilityWhileBlocked() {
+        guard synthesizer.refreshAccessibilityStatus() != .notTrusted else { return }
+        permissionsMonitor.refresh()
+        reconcileAccessibility()
     }
 
     // MARK: - Profile resolution
@@ -522,6 +590,11 @@ public final class RuntimeCoordinator {
     }
 
     private func perform(_ event: EngineEvent) {
+        if isAccessibilityBlocked, event.isPress {
+            // Nothing is pressed while blocked, so the engine's holds never outlive the tracker's.
+            probeAccessibilityWhileBlocked()
+            return
+        }
         let outcome: SynthesisOutcome?
         switch event {
         case let .keyDown(combo):
@@ -552,12 +625,8 @@ public final class RuntimeCoordinator {
             synthesizer.releaseAll()
             outcome = nil
         }
-        guard let outcome else { return }
         if outcome == .accessibilityNotTrusted {
             handleAccessibilityNotTrusted()
-        } else if outcome.didPost, isAccessibilityBlocked {
-            // Access came back (a later event went through).
-            isAccessibilityBlocked = false
         }
     }
 
@@ -624,6 +693,15 @@ public final class RuntimeCoordinator {
         }
     }
 
+    /// The engine's continuous axes, without a held mouse button while blocked (nothing is pressed then).
+    private var effectiveContinuousAxes: ContinuousAxesSnapshot {
+        var axes = engine.continuousAxes
+        if isAccessibilityBlocked {
+            axes.heldMouseButton = nil
+        }
+        return axes
+    }
+
     private func makeSnapshot() -> RuntimeSnapshot {
         let report = (isRunning && !isSuspendedForSleep) ? lastReport : nil
         let transportError: DeviceSessionError? = if case let .error(error) = session.state { error } else { nil }
@@ -641,7 +719,7 @@ public final class RuntimeCoordinator {
             ),
             pressedButtons: Set(engine.pressedButtons),
             engagedDirections: Set(engine.engagedDirections),
-            continuousAxes: engine.continuousAxes,
+            continuousAxes: effectiveContinuousAxes,
             profileSwitchPosition: engine.profileSwitchPosition,
             shiftMask: engine.shiftMask,
             activeLayer: engine.activeLayer,
@@ -659,5 +737,17 @@ public final class RuntimeCoordinator {
             lastWarning: session.lastWarning,
             lastTransportError: transportError
         )
+    }
+}
+
+private extension EngineEvent {
+    /// `true` for an event that presses or posts something (not a release or a cancellation).
+    var isPress: Bool {
+        switch self {
+        case .keyDown, .keyTap, .mouseDown, .mouseClick, .scrollStep, .macroTrigger:
+            true
+        case .keyUp, .mouseUp, .macroRelease, .cancelAllMacros:
+            false
+        }
     }
 }

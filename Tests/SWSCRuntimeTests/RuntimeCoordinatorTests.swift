@@ -220,6 +220,7 @@ private final class Harness {
         initialReport: [UInt8] = RuntimeFixtures.frame(),
         frontmost: ActiveApplicationInfo? = Apps.finder,
         attached: Bool = true,
+        output: (any EventSynthesizing)? = nil,
         tickerConfiguration: ContinuousAxisTicker.Configuration = ContinuousAxisTicker.Configuration(
             tickInterval: .milliseconds(10), baseMousePointsPerSecond: 100, baseScrollPixelsPerSecond: 100
         )
@@ -237,7 +238,7 @@ private final class Harness {
         coordinator = RuntimeCoordinator(
             collection: ProfileCollection(profiles: profiles, settings: settings),
             transport: transport,
-            synthesizer: synthesizer,
+            synthesizer: output ?? synthesizer,
             frontmostAppMonitor: frontmostAppMonitor,
             permissionsMonitor: permissionsMonitor,
             scheduler: scheduler,
@@ -274,6 +275,22 @@ private final class Harness {
         position: ProfileSwitchPosition = .position1
     ) {
         connection.sendInput(RuntimeFixtures.frame(x: x, y: y, rz: rz, buttons, position: position), at: now)
+    }
+
+    /// Sends a literal Input Report.
+    func send(bytes: [UInt8]) {
+        connection.sendInput(bytes, at: now)
+    }
+
+    /// Revokes (or restores) Accessibility in the synthesizer only, so `PermissionsMonitor` sees no change.
+    func setSynthesisRevoked(_ revoked: Bool) {
+        synthesizer.isRevoked = revoked
+    }
+
+    /// Revokes (or restores) Accessibility in both the synthesizer and the permission check.
+    func setAccessibilityRevoked(_ revoked: Bool) {
+        synthesizer.isRevoked = revoked
+        permissions.accessibilityTrusted = !revoked
     }
 
     func advance(_ milliseconds: Int) {
@@ -991,6 +1008,395 @@ struct RuntimeCoordinatorSnapshotTests {
     }
 }
 
+// MARK: - Accessibility state machine
+
+@Suite("RuntimeCoordinator: Accessibility state machine")
+@MainActor
+struct RuntimeCoordinatorAccessibilityStateTests {
+    @Test("Transient revocation seen only by a tick: re-granted before any poll, refreshPermissions() resumes")
+    func transientRevocation() {
+        let harness = Harness(initialReport: RuntimeFixtures.frame(position: .position3))
+        harness.start()
+        harness.send(y: -512, position: .position3)
+        harness.advance(10)
+        #expect(harness.newCalls == [.scroll(0, 1, .pixel)])
+
+        // Revoked between two polls: only the tick notices; the monitored permission never changes.
+        harness.setSynthesisRevoked(true)
+        harness.advance(10)
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(!harness.coordinator.ticker.isRunning)
+        #expect(harness.snapshot.permissions.accessibility == .trusted)
+
+        // Re-granted before the next poll: the monitor still reports `.trusted` (no `onChange`), and the
+        // explicit refresh reconciles from the live status.
+        harness.setSynthesisRevoked(false)
+        let published = harness.snapshots.count
+        harness.coordinator.refreshPermissions()
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        #expect(!harness.snapshot.isAccessibilityBlocked)
+        #expect(harness.snapshot.guidance.isEmpty)
+        #expect(harness.coordinator.ticker.isRunning)
+        #expect(harness.snapshots.count > published)
+        harness.mark()
+        harness.advance(20)
+        #expect(harness.newCalls == [.scroll(0, 1, .pixel), .scroll(0, 1, .pixel)])
+        #expect(harness.synthesizer.refused == [.scroll(0, 1, .pixel)])
+    }
+
+    @Test("stop() + start() (or a refresh before start()) while Accessibility stays denied keeps output blocked")
+    func restartWhileDenied() {
+        let harness = Harness(initialReport: RuntimeFixtures.frame(y: -512, position: .position3))
+        harness.setAccessibilityRevoked(true)
+        // Before start(): the refresh only records the permission.
+        harness.coordinator.refreshPermissions()
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        harness.start()
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(harness.snapshot.isConnected)
+        #expect(harness.snapshot.isAccessibilityBlocked)
+        #expect(!harness.coordinator.ticker.isRunning)
+        #expect(harness.scheduler.pendingCount == 0)
+
+        harness.coordinator.stop()
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        harness.coordinator.start()
+        harness.mark()
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(harness.snapshot.isAccessibilityBlocked)
+        #expect(!harness.snapshot.guidance.isEmpty)
+        #expect(!harness.coordinator.ticker.isRunning)
+        harness.coordinator.refreshPermissions()
+        harness.send(y: -512, [.button6], position: .position3)
+        harness.advance(200)
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(harness.scheduler.pendingCount == 0)
+        #expect(harness.newCalls.isEmpty)
+        #expect(harness.synthesizer.refused.isEmpty)
+
+        // Granted: the still-deflected puck scrolls again.
+        harness.setAccessibilityRevoked(false)
+        harness.coordinator.refreshPermissions()
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        harness.advance(10)
+        #expect(harness.newCalls.suffix(1) == [.scroll(0, 1, .pixel)])
+    }
+
+    @Test("Revocation during a continuous holdMouseButton drag: nothing is re-pressed; re-grant restores the drag")
+    func dragRevocation() throws {
+        let (output, poster, access) = makeSynthesizer()
+        let harness = Harness(initialReport: RuntimeFixtures.frame(position: .position2), output: output)
+        harness.start()
+        harness.send(x: 511, y: 511, position: .position2)
+        harness.advance(40)
+        #expect(output.tracker.dragButton == .left)
+        let events = poster.take()
+        #expect(events.map(\.kind).contains(.mouseDown(.left, clickState: 1)))
+        #expect(events.last?.kind == .mouseDragged(.left, deltaX: 1, deltaY: 1))
+
+        // Revoked: the refused drag runs the cleanup; the resync's re-press is not dispatched.
+        access.isTrusted = false
+        harness.advance(40)
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(poster.take().map(\.kind) == [.mouseUp(.left, clickState: 1)])
+        #expect(output.tracker.isIdle)
+        #expect(output.tracker.dragButton == nil)
+        #expect(harness.snapshot.continuousAxes.heldMouseButton == nil)
+        #expect(!harness.coordinator.ticker.isRunning)
+
+        // Still deflected while blocked: no press, no motion.
+        harness.send(x: 400, y: 511, position: .position2)
+        harness.send(x: 511, y: 511, position: .position2)
+        harness.advance(100)
+        #expect(poster.take().isEmpty)
+        #expect(output.tracker.isIdle)
+        #expect(harness.snapshot.continuousAxes.heldMouseButton == nil)
+
+        // Re-granted between polls: the resync presses the button again and dragging resumes.
+        access.isTrusted = true
+        harness.coordinator.refreshPermissions()
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        #expect(output.tracker.dragButton == .left)
+        #expect(harness.snapshot.continuousAxes.heldMouseButton == .left)
+        harness.advance(40)
+        let resumed = poster.take().map(\.kind)
+        #expect(resumed.first == .mouseDown(.left, clickState: 1))
+        #expect(resumed.last == .mouseDragged(.left, deltaX: 1, deltaY: 1))
+        #expect(!resumed.contains { if case .mouseMoved = $0 { true } else { false } })
+
+        harness.send(position: .position2)
+        #expect(poster.take().map(\.kind) == [.mouseUp(.left, clickState: 1)])
+        #expect(output.tracker.isIdle)
+    }
+
+    @Test("A press after a re-grant resumes before the next poll and refreshes the monitored permission")
+    func pressProbe() {
+        let harness = Harness()
+        harness.start()
+        harness.setAccessibilityRevoked(true)
+        harness.coordinator.refreshPermissions()
+        #expect(harness.snapshot.permissions.accessibility == .notTrusted)
+        harness.mark()
+        harness.send([.button6])
+        harness.send()
+        #expect(harness.newCalls.isEmpty)
+        #expect(harness.synthesizer.refused.isEmpty)
+
+        // Re-granted, no poll yet: the next press notices, clears the guidance, and stays inert itself.
+        harness.setAccessibilityRevoked(false)
+        harness.send([.button6])
+        #expect(!harness.coordinator.isAccessibilityBlocked)
+        #expect(harness.snapshot.permissions.accessibility == .trusted)
+        #expect(!harness.snapshot.isAccessibilityBlocked)
+        #expect(harness.snapshot.guidance.isEmpty)
+        #expect(harness.newCalls == [.releaseAll])
+        harness.send()
+        harness.send([.button6])
+        #expect(harness.newCalls == [.releaseAll, .mouseClick(.left, 1)])
+    }
+
+    @Test("A macro step refused after a delay cleans up the other holds at once, not at the next poll")
+    func macroDelayRevocation() {
+        let harness = Harness()
+        harness.start()
+        harness.send([.button1])
+        harness.send([.button1, .button2])
+        #expect(harness.newCalls == [keyDown(Keys.a), keyTap(Keys.d)])
+
+        harness.setSynthesisRevoked(true)
+        harness.advance(100)
+        #expect(harness.synthesizer.refused == [keyTap(Keys.d)])
+        #expect(harness.newCalls == [keyDown(Keys.a), keyTap(Keys.d), keyUp(Keys.a), .releaseAll])
+        #expect(harness.coordinator.isAccessibilityBlocked)
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+        #expect(!harness.coordinator.macroRunner.isRunning)
+        #expect(harness.snapshot.activeMacroButtons.isEmpty)
+        #expect(harness.scheduler.pendingCount == 0)
+    }
+}
+
+// MARK: - LED seeding and LED writes at boundaries
+
+@Suite("RuntimeCoordinator: LED seeding and boundary writes")
+@MainActor
+struct RuntimeCoordinatorLEDTests {
+    @Test("The desired LEDs show the active profile before start() and while waiting for the controller")
+    func waitingLEDs() {
+        let harness = Harness(attached: false)
+        #expect(harness.snapshot.desiredLEDs == harness.engine.leds)
+        #expect(harness.snapshot.desiredLEDs != .allOff)
+        harness.start()
+        #expect(harness.snapshot.connectionState == .waitingForDevice)
+        #expect(harness.snapshot.desiredLEDs == harness.engine.leds)
+        #expect(harness.snapshot.appliedLEDs == nil)
+    }
+
+    @Test("A failed initial GetReport still writes the profile's LEDs, also after stop() and a restart")
+    func getReportFails() {
+        var settings = AppSettings()
+        settings.ledSettings.turnOffLEDsOnQuitOrSleep = true
+        let harness = Harness(settings: settings)
+        harness.transport.configureConnection = { $0.getReportResult = .failure(.connectionClosed) }
+        harness.start()
+        #expect(harness.snapshot.isConnected)
+        #expect(harness.connection.getReportCount == 1)
+        #expect(harness.connection.ledWrites == [harness.engine.leds.bytes])
+        #expect(harness.snapshot.appliedLEDs == harness.engine.leds)
+
+        harness.coordinator.stop()
+        #expect(harness.connection.ledWrites.last == LEDStateReport.allOff.bytes)
+        harness.coordinator.start()
+        #expect(harness.connection.ledWrites == [harness.engine.leds.bytes])
+        #expect(harness.snapshot.appliedLEDs == harness.engine.leds)
+    }
+
+    @Test("Sleep and stop() with turnOffLEDsOnQuitOrSleep write only allOff (no base-layer flash first)")
+    func noIntermediateWrite() {
+        var settings = AppSettings()
+        settings.ledSettings.turnOffLEDsOnQuitOrSleep = true
+        let harness = Harness(settings: settings)
+        harness.start()
+        let mapped = harness.engine.leds
+        // A running macro blinks its LED, so the boundary's own LED state differs from what is shown.
+        harness.send([.button1])
+        harness.send([.button1, .button3])
+        #expect(RuntimeFixtures.modes(harness.snapshot.appliedLEDs)[2] == .fastBlink)
+
+        var writes = harness.connection.ledWrites.count
+        harness.postSleep()
+        #expect(Array(harness.connection.ledWrites.dropFirst(writes)) == [LEDStateReport.allOff.bytes])
+        #expect(harness.newCalls.suffix(2) == [keyUp(Keys.a), .releaseAll])
+        #expect(harness.snapshot.desiredLEDs == mapped)
+
+        harness.postWake()
+        #expect(harness.connection.ledWrites.last == mapped.bytes)
+        harness.send([.button3])
+        #expect(RuntimeFixtures.modes(harness.snapshot.appliedLEDs)[2] == .fastBlink)
+
+        writes = harness.connection.ledWrites.count
+        let connection = harness.connection
+        harness.coordinator.stop()
+        #expect(Array(connection.ledWrites.dropFirst(writes)) == [LEDStateReport.allOff.bytes])
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+        #expect(!harness.coordinator.macroRunner.isRunning)
+    }
+}
+
+// MARK: - Captured frames, switch boundaries, and lifetime
+
+/// Literal frames captured from the real controller (`docs/mssc-hardware-reference.md` Section 6 and
+/// `CapturedHardwareFixturesTests.swift` in `SWSCKitTests`).
+private enum CapturedFrames {
+    static let center: [UInt8] = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30]
+    static let button1: [UInt8] = [0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x30]
+    static let xLeft: [UInt8] = [0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x30]
+    /// `Shift 3` pressed with the incidental thumb nudge (`X = -242`).
+    static let shift3Nudge: [UInt8] = [0x01, 0x0E, 0x03, 0x00, 0x00, 0x00, 0x34]
+    /// The profile switch is inverted on the wire: raw `3`, `2`, `1` are physical positions 1, 2, 3.
+    static let position1: [UInt8] = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30]
+    static let position2: [UInt8] = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20]
+    static let position3: [UInt8] = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10]
+}
+
+@Suite("RuntimeCoordinator: captured frames, switch boundaries, and lifetime")
+@MainActor
+struct RuntimeCoordinatorEndToEndTests {
+    private static let p1s3 = LayerKey(position: .position1, shiftMask: .shift3)
+
+    /// Position 1: `button1` holds `A`, puck left taps `D`. Shift 3: `button1` holds `S`, puck left taps `Q`.
+    /// Position 2: `button1` holds `G`. Position 3: `button1` holds `E`.
+    private static let replayProfile = Profile(
+        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C3")!,
+        name: "Replay",
+        layers: [
+            RuntimeFixtures.p1s0: Layer(
+                buttons: [.button1: ButtonBinding(action: .keyHold(Keys.a))],
+                axesOverride: AxisConfig(xy: .discreteDirections(left: .keyTap(Keys.d), right: nil, forward: nil, back: nil))
+            ),
+            p1s3: Layer(
+                buttons: [.button1: ButtonBinding(action: .keyHold(Keys.s))],
+                axesOverride: AxisConfig(xy: .discreteDirections(left: .keyTap(Keys.q), right: nil, forward: nil, back: nil))
+            ),
+            RuntimeFixtures.p2s0: Layer(buttons: [.button1: ButtonBinding(action: .keyHold(Keys.g))]),
+            RuntimeFixtures.p3s0: Layer(buttons: [.button1: ButtonBinding(action: .keyHold(Keys.e))]),
+        ]
+    )
+
+    @Test("Replaying literal captured frames: buttons, the Shift 3 thumb nudge, puck left, and the inverted switch")
+    func capturedReplay() {
+        let harness = Harness(profiles: [Self.replayProfile], initialReport: CapturedFrames.center)
+        harness.start()
+        #expect(harness.snapshot.profileSwitchPosition == .position1)
+
+        harness.send(bytes: CapturedFrames.button1)
+        harness.send(bytes: CapturedFrames.center)
+        #expect(harness.newCalls == [keyDown(Keys.a), keyUp(Keys.a)])
+
+        // The Shift 3 press nudges X to -242: the layer changes, but the nudge stays under the default
+        // discrete engage threshold, so puck left (`Q` in this layer) does not fire.
+        harness.send(bytes: CapturedFrames.shift3Nudge)
+        #expect(harness.snapshot.activeLayer == Self.p1s3)
+        #expect(harness.snapshot.shiftMask == .shift3)
+        #expect(harness.snapshot.rawPuck == RawPuckValues(x: -242, y: 0, rz: 0))
+        #expect(harness.snapshot.engagedDirections.isEmpty)
+        harness.send(bytes: CapturedFrames.center)
+        harness.advance(30)
+        #expect(harness.snapshot.activeLayer == RuntimeFixtures.p1s0)
+        #expect(harness.newCalls == [keyDown(Keys.a), keyUp(Keys.a)])
+
+        // Full puck left engages the direction in the base layer.
+        harness.send(bytes: CapturedFrames.xLeft)
+        harness.send(bytes: CapturedFrames.center)
+        #expect(harness.newCalls == [keyDown(Keys.a), keyUp(Keys.a), keyTap(Keys.d)])
+
+        // Raw 2, 1, 3 on the wire are physical positions 2, 3, 1, each with its own LEDs and bindings.
+        harness.mark()
+        harness.send(bytes: CapturedFrames.position2)
+        #expect(harness.snapshot.profileSwitchPosition == .position2)
+        #expect(harness.snapshot.activeLayer == RuntimeFixtures.p2s0)
+        harness.send(bytes: CapturedFrames.position3)
+        #expect(harness.snapshot.profileSwitchPosition == .position3)
+        #expect(harness.snapshot.activeLayer == RuntimeFixtures.p3s0)
+        harness.send(bytes: CapturedFrames.position1)
+        #expect(harness.snapshot.profileSwitchPosition == .position1)
+        #expect(harness.newCalls == [.releaseAll, .releaseAll, .releaseAll])
+        #expect(harness.connection.ledWrites.last == harness.engine.leds.bytes)
+        harness.send(bytes: CapturedFrames.button1)
+        harness.send(bytes: CapturedFrames.center)
+        #expect(harness.newCalls.suffix(2) == [keyDown(Keys.a), keyUp(Keys.a)])
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+    }
+
+    @Test("A physical profile switch move releases holds, cancels macros, and restarts the ticker remainders")
+    func physicalSwitchMove() {
+        let harness = Harness(initialReport: RuntimeFixtures.frame(position: .position1))
+        harness.start()
+        // Position 1: hold A and run the repeatWhileHeld macro.
+        harness.send([.button1])
+        harness.send([.button1, .button3])
+        #expect(harness.coordinator.macroRunner.isRunning)
+        harness.mark()
+        harness.send([.button1, .button3], position: .position2)
+        #expect(harness.newCalls == [keyUp(Keys.a), .releaseAll])
+        #expect(!harness.coordinator.macroRunner.isRunning)
+        #expect(harness.snapshot.activeMacroButtons.isEmpty)
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+        harness.advance(200)
+        #expect(harness.newCalls == [keyUp(Keys.a), .releaseAll])
+        harness.send(position: .position2)
+
+        // Position 2: drag for 30 ms, leaving a 0.75-point remainder on each axis.
+        harness.send(x: 511, y: 511, position: .position2)
+        harness.send(x: 511, y: 511, [.button4], position: .position2)
+        harness.send(x: 511, y: 511, position: .position2)
+        harness.advance(30)
+        #expect(harness.coordinator.macroRunner.isRunning)
+        harness.mark()
+        // Position 3 with the puck still deflected: the drag button is released, the toggle macro is
+        // cancelled, and scrolling starts fresh.
+        harness.send(x: 511, y: 511, position: .position3)
+        #expect(harness.newCalls == [.mouseUp(.left), .releaseAll])
+        #expect(!harness.coordinator.macroRunner.isRunning)
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+        harness.advance(10)
+        #expect(harness.newCalls.suffix(1) == [.scroll(1, -1, .pixel)])
+
+        // Back to position 2: the old 0.75 remainder is gone, so the first move needs four full ticks.
+        harness.mark()
+        harness.send(x: 511, y: 511, position: .position2)
+        #expect(harness.newCalls == [.releaseAll, .mouseDown(.left)])
+        harness.advance(30)
+        #expect(harness.newCalls == [.releaseAll, .mouseDown(.left)])
+        harness.advance(10)
+        #expect(harness.newCalls.suffix(1) == [.moveMouse(1, 1)])
+        harness.coordinator.stop()
+        #expect(harness.synthesizer.fake.tracker.isIdle)
+    }
+
+    @Test("A stopped coordinator and its components are released (no retain cycle)")
+    func noLeak() {
+        weak var weakCoordinator: RuntimeCoordinator?
+        weak var weakTicker: ContinuousAxisTicker?
+        weak var weakRunner: MacroRunner?
+        weak var weakSession: DeviceSessionManager?
+        do {
+            let harness = Harness(initialReport: RuntimeFixtures.frame(position: .position2))
+            harness.start()
+            harness.send(x: 511, [.button4], position: .position2)
+            harness.advance(20)
+            harness.coordinator.stop()
+            weakCoordinator = harness.coordinator
+            weakTicker = harness.coordinator.ticker
+            weakRunner = harness.coordinator.macroRunner
+            weakSession = harness.coordinator.session
+        }
+        #expect(weakCoordinator == nil)
+        #expect(weakTicker == nil)
+        #expect(weakRunner == nil)
+        #expect(weakSession == nil)
+    }
+}
+
 // MARK: - ContinuousAxisTicker
 
 /// Extra time added to the ticker's clock, simulating a stalled main thread.
@@ -1129,5 +1535,59 @@ struct ContinuousAxisTickerTests {
         #expect(callbacks == 1)
         #expect(synthesizer.refused == [.moveMouse(1, 0)])
         #expect(scheduler.pendingCount == 0)
+    }
+
+    @Test("A zero net rate stays idle: speed 0, a zero base rate, or X/Y and Rz scroll that cancel out")
+    func zeroNetRate() {
+        let (ticker, synthesizer, scheduler) = makeTicker()
+        ticker.update(mouse(1, 1, speed: 0))
+        #expect(scheduler.pendingCount == 0)
+        ticker.update(ContinuousAxesSnapshot(
+            xyScroll: ContinuousScrollOutput(velocityX: 0, velocityY: 1, speed: 1),
+            rzScroll: ContinuousScrollOutput(velocityX: 0, velocityY: -1, speed: 1)
+        ))
+        #expect(ticker.axes.isActive)
+        #expect(scheduler.pendingCount == 0)
+        ticker.update(mouse(1, 0))
+        #expect(scheduler.pendingCount == 1)
+        ticker.update(mouse(1, 0, speed: 0))
+        #expect(scheduler.pendingCount == 0)
+        #expect(!ticker.isRunning)
+
+        let (noMouse, noMouseSynthesizer, noMouseScheduler) = makeTicker(ContinuousAxisTicker.Configuration(
+            tickInterval: .milliseconds(10), baseMousePointsPerSecond: 0, baseScrollPixelsPerSecond: 100
+        ))
+        noMouse.update(mouse(1, 1))
+        #expect(noMouseScheduler.pendingCount == 0)
+        noMouseScheduler.advance(milliseconds: 100)
+        scheduler.advance(milliseconds: 100)
+        #expect(synthesizer.calls.isEmpty)
+        #expect(noMouseSynthesizer.calls.isEmpty)
+    }
+
+    @Test("update(_:) from onAccessibilityNotTrusted drops the rest of that tick (no scroll with stale rates)")
+    func reentrantUpdate() {
+        let (ticker, synthesizer, scheduler) = makeTicker()
+        var callbacks = 0
+        ticker.onAccessibilityNotTrusted = { [unowned ticker] in
+            callbacks += 1
+            synthesizer.isRevoked = false
+            ticker.update(ContinuousAxesSnapshot(xyScroll: ContinuousScrollOutput(velocityX: -1, velocityY: 0, speed: 1)))
+        }
+        synthesizer.isRevoked = true
+        ticker.update(ContinuousAxesSnapshot(
+            mouse: ContinuousMouseOutput(velocityX: 1, velocityY: 0, speed: 1, holdMouseButton: nil),
+            xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: 0, speed: 1)
+        ))
+        scheduler.advance(milliseconds: 10)
+        #expect(callbacks == 1)
+        #expect(synthesizer.refused == [.moveMouse(1, 0)])
+        // The old scroll (+1) is not posted after the callback.
+        #expect(synthesizer.calls.isEmpty)
+        #expect(scheduler.pendingCount == 1)
+        scheduler.advance(milliseconds: 10)
+        #expect(synthesizer.calls == [.scroll(-1, 0, .pixel)])
+        #expect(scheduler.pendingCount == 1)
+        ticker.stop()
     }
 }
