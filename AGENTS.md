@@ -13,7 +13,7 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 - Input synthesis (keyboard shortcuts, macros, mouse/scroll actions) via **CoreGraphics** (`CGEvent`).
 - Support for the controller's full hardware feature set: 3-axis puck (`X`, `Y`, `Rz`), 6 programmable buttons, 3 thumb `Shift` modifiers, 3-position profile selector switch, Zoom `+`/`-` rocker, `REC` macro button, and full hardware LED control (amber button LEDs, red `REC` LED, and hardware blink timing).
 
-**Current status:** Stage 1 (`SWSCKit` + `swsc-probe`) and Stage 2 (empirical hardware verification, [Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)) are complete. Stage 3 (architecture of the mapping engine and the SwiftUI Menu Bar app) is next.
+**Current status:** Stages 1 (`SWSCKit` + `swsc-probe`) and 2 (empirical hardware verification, [Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)) are complete, and the full Stage 3–6 architecture, profile schema, ADRs, and GitHub Issues backlog (`#4`–`#18`) are specified in [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md). Implementation of Stage 3 (`#4`, `#5`, `#6`) is next.
 
 ## 2. Repository Language & Communication Rules
 
@@ -37,6 +37,10 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 | [`README.md`](README.md) | Public overview, goals, status, build/test commands, `swsc-probe` usage, and links to project docs. |
 | [`AGENTS.md`](AGENTS.md) | Operating rules, workflow conventions, and context entry point for AI agents. |
 | [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) | Hardware specifications, live-captured USB HID descriptor, report layouts, macOS IOKit behavior, and the verified empirical results (with captured frames) for the MSSC/SWSC. |
+| [`docs/architecture.md`](docs/architecture.md) | System architecture for Stages 3–6: target boundaries, Swift 6 concurrency model, runtime data flow, safety invariants, macOS permissions, and testing strategy. |
+| [`docs/profile-schema.md`](docs/profile-schema.md) | Profile, binding, action, macro, and hardware-tuning JSON Schema v1 specification and validation invariants. |
+| [`docs/roadmap.md`](docs/roadmap.md) | Delivery roadmap (Stages 1–6), dependency waves, GitHub Issues backlog (`#4`–`#18`), and parallel team coordination protocol. |
+| [`docs/adr/`](docs/adr/0001-mvp-scope-and-rec-phasing.md) | Architecture Decision Records (`0001` MVP scope & `REC` phasing, `0002` SwiftPM + scripted `.app` bundle, `0003` bitmask Shift layers, signal conditioning, and axis modes). |
 
 ## 5. Git, Branching, and Pull Request Workflow
 
@@ -59,19 +63,25 @@ Every change to the repository MUST follow this workflow:
 - **Event Synthesis:** `CoreGraphics` (`CGEvent`), accounting for macOS **Input Monitoring** and **Accessibility** permissions.
 - **Target Device Identifiers:** Microsoft Vendor ID `0x045e` (`1118`), Product ID `0x0033` (`51`).
 - **Minimum OS & Toolchain:** macOS 14+, Swift 6 language mode (`swift-tools-version: 6.0`), strict concurrency. No external package dependencies.
+- **App Packaging ([ADR-0002](docs/adr/0002-swiftpm-app-bundle-packaging.md)):** `Package.swift` is the single source of truth; `OpenSWSC.app` is assembled from SwiftPM build output via `scripts/bundle-app.sh` (no committed `.xcodeproj`).
 
 ## 7. Package Structure
 
-The repository is a Swift Package (`Package.swift`) with three targets:
+The repository is a Swift Package (`Package.swift`). Currently built targets are listed below; Stages 3–5 expand `SWSCKit` with `Profiles/` and `Engine/` and add `SWSCRuntime`, `SWSCRuntimeTests`, and `OpenSWSC` as detailed in [`docs/architecture.md`](docs/architecture.md#2-package--target-architecture):
 
-| Path | Target | Purpose |
-| --- | --- | --- |
-| `Sources/SWSCKit/Protocol/` | `SWSCKit` (library) | Pure, `Sendable` value types for the HID protocol: `HardwareConstants`, `InputReport` (decoding), `LEDStateReport` / `BlinkTimingReport` (encoding/decoding), `DeadzoneAnalyzer`, hex helpers, `ReportError`. No IOKit. |
-| `Sources/SWSCKit/Transport/` | `SWSCKit` | Pure transport vocabulary shared by the CLI and tests: `HIDOpenMode`, `HIDReportKind`, `IOReturnCode`, `HIDTransportError` (with actionable guidance), `HIDDeviceInfo`, `InputMonitoringAccess`, `InputReportEvent`. No IOKit. |
-| `Sources/SWSCKit/IOKitTransport/` | `SWSCKit` | Thin `@MainActor` IOKit layer: device enumeration (`HIDDeviceBrowser`), open/close in shared or seize mode, raw input report callback, `SetReport`/`GetReport` (`HIDDeviceConnection`), Input Monitoring check. Raw reports only (no `IOHIDElement` values). |
-| `Sources/SWSCKit/ProbeCLI/` | `SWSCKit` | Argument parsing, options, help texts, exit codes, and the pure input event handling behind `monitor` / `deadzone` (`MonitorEventFilter`, `DeadzoneSampler`) for `swsc-probe` (kept in the library so it is unit-testable). |
-| `Sources/swsc-probe/` | `swsc-probe` (executable) | CLI entry point, run-loop/signal/stdin helpers, and the `info`, `monitor`, `deadzone`, `led`, `blink` commands. |
-| `Tests/SWSCKitTests/` | `SWSCKitTests` | Offline Swift Testing suites with byte-level fixtures for every report and the CLI parser. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
+| Path | Target | Status | Purpose |
+| --- | --- | --- | --- |
+| `Sources/SWSCKit/Protocol/` | `SWSCKit` (library) | Built | Pure, `Sendable` value types for the HID protocol: `HardwareConstants`, `InputReport` (decoding), `LEDStateReport` / `BlinkTimingReport` (encoding/decoding), `DeadzoneAnalyzer`, hex helpers, `ReportError`. No IOKit. |
+| `Sources/SWSCKit/Transport/` | `SWSCKit` | Built | Pure transport vocabulary shared by the CLI and tests: `HIDOpenMode`, `HIDReportKind`, `IOReturnCode`, `HIDTransportError` (with actionable guidance), `HIDDeviceInfo`, `InputMonitoringAccess`, `InputReportEvent`. No IOKit. |
+| `Sources/SWSCKit/IOKitTransport/` | `SWSCKit` | Built | Thin `@MainActor` IOKit layer: device enumeration (`HIDDeviceBrowser`), open/close in shared or seize mode, raw input report callback, `SetReport`/`GetReport` (`HIDDeviceConnection`), Input Monitoring check & request (`InputMonitoringAccess.current()`/`request()`), and Stage 4 hot-plug monitoring (`HIDHotPlugMonitor`). Raw reports only (no `IOHIDElement` values). |
+| `Sources/SWSCKit/ProbeCLI/` | `SWSCKit` | Built | Argument parsing, options, help texts, exit codes, and the pure input event handling behind `monitor` / `deadzone` (`MonitorEventFilter`, `DeadzoneSampler`) for `swsc-probe` (kept in the library so it is unit-testable). |
+| `Sources/SWSCKit/Profiles/` | `SWSCKit` | Planned (Stage 3) | Pure `Codable`/`Sendable` schema v1 shared control vocabulary (`PhysicalButton`, `MappableButton`, `ProfileSwitchPosition`, `ShiftMask`, `DebounceConfig`, `ResponseCurve`, `LEDMode`), profile/binding/action/macro/hardware-tuning models, and atomic JSON `ProfileStore`. No platform UI/HID/CG imports. |
+| `Sources/SWSCKit/Engine/` | `SWSCKit` | Planned (Stage 3) | Pure, clock-injected `ButtonDebouncer`, `AxisConditioner`, `MappingEngine`, `LEDPolicyEvaluator`, and Stage 6 `MacroRecordingStateMachine`. No platform UI/HID/CG imports. |
+| `Sources/SWSCRuntime/` | `SWSCRuntime` (library) | Planned (Stage 4) | `@MainActor` macOS integration: `CGEventSynthesizer` + `ActiveOutputTracker`, `DeviceSessionManager`, `FrontmostAppMonitor`, `PermissionsMonitor`, `MacroRunner`, `ContinuousAxisTicker`, `RuntimeCoordinator`. |
+| `Sources/OpenSWSC/` | `OpenSWSC` (executable) | Planned (Stage 5) | Native SwiftUI Menu Bar app (`MenuBarExtra`), live controller visualizer, profile/binding/macro editor, and hardware tuning views, bundled via `scripts/bundle-app.sh`. |
+| `Sources/swsc-probe/` | `swsc-probe` (executable) | Built | CLI entry point, run-loop/signal/stdin helpers, and the `info`, `monitor`, `deadzone`, `led`, `blink` commands. |
+| `Tests/SWSCKitTests/` | `SWSCKitTests` | Built | Offline Swift Testing suites with byte-level fixtures for every report, CLI parser, and (Stage 3+) profiles and mapping engine. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
+| `Tests/SWSCRuntimeTests/` | `SWSCRuntimeTests` | Planned (Stage 4) | Offline Swift Testing suites using fake transport, fake `CGEvent` sink, and injected clocks (never touches USB hardware or posts real OS events). |
 
 ### Build & Test
 
@@ -85,7 +95,7 @@ With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin
 
 ### Code Guidelines
 
-- **Decouple protocol from IOKit:** only files under `Sources/SWSCKit/IOKitTransport/` may `import IOKit`. Report layouts, bit packing, validation, and analysis live in the pure `Protocol/` layer and MUST be covered by offline fixture tests (hand-written byte vectors, not round trips alone).
+- **Decouple protocol & engine from platform frameworks:** only files under `Sources/SWSCKit/IOKitTransport/` may `import IOKit`. `Sources/SWSCKit/Protocol/`, `Transport/`, `Profiles/`, and `Engine/` MUST remain pure Swift with zero `IOKit`, `CoreGraphics`, `ApplicationServices`, `AppKit`, `ServiceManagement`, or `SwiftUI` imports. Confine `CoreGraphics`/`ApplicationServices`/`ServiceManagement` and `NSWorkspace` monitoring to `SWSCRuntime/`, and `SwiftUI` plus UI-level `AppKit` bridges (`NSApplication`, `NSOpenPanel`/`NSSavePanel`, `NSEvent`, `NSImage`) to `OpenSWSC/`. Report layouts, bit packing, validation, profiles, and mapping logic MUST be covered by offline fixture tests (hand-written byte vectors and captured frames, not round trips alone).
 - **Raw reports, not elements:** read and write whole HID reports. Always place the report ID both in the `SetReport`/`GetReport` parameter and in `buffer[0]`.
 - **Failed callbacks:** an input report callback whose `IOReturn` is not `kIOReturnSuccess` carries an empty or stale buffer. It is classified as `InputReportEvent.Outcome.transportError` and never decoded, printed as a report, or sampled.
 - **Swift 6 concurrency:** IOKit objects are confined to the main actor and scheduled on the main run loop. C callbacks receive an unretained context and hop with `MainActor.assumeIsolated`; every `open` has a matching `close()` that unregisters callbacks before releasing the context. Unregister with the **same `context` pointer** used to register (IOKit matches registrations by context; passing `nil` leaves the old callback in place).
@@ -95,5 +105,6 @@ With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin
   - Button LEDs are amber (not green as the descriptor says); `REC` is red.
   - Blink timing is ~13.6 ms per unit (`HardwareConstants.blinkTimingUnitMilliseconds`); ignore the descriptor's Unit Exponent.
   - Expect contact bounce on aged units (offer optional debouncing) and incidental puck movement while `Shift` buttons are pressed.
-- **Hardware in tests:** automated tests must never open the physical controller. Add new real-device captures as literal byte vectors in `CapturedHardwareFixturesTests.swift`.
+- **Input safety invariant:** `ActiveOutputTracker` must guarantee zero stuck virtual keys, modifiers, or mouse buttons across USB disconnects, profile switches, pauses, Shift-release ordering, macro cancellation, and app exit.
+- **Hardware in tests & exclusive USB access:** automated tests (`swift test`) must never open the physical controller or post real `CGEvent`s. Add new real-device captures as literal byte vectors in `CapturedHardwareFixturesTests.swift`. For `needs-hardware-test` issues, only one task/agent may access the physical controller at a time.
 - **Errors:** surface the exact `IOReturn` (name + hex) and actionable guidance (e.g. Input Monitoring for `kIOReturnNotPermitted`, another process for `kIOReturnExclusiveAccess`).

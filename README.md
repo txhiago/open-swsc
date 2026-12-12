@@ -2,7 +2,7 @@
 
 An open-source, modern macOS utility for the **Microsoft SideWinder Strategic Commander** (MSSC / SWSC).
 
-> **Project Status:** Stages 1 and 2 complete. The repository contains the `SWSCKit` library (HID report decoding/encoding + IOKit transport) and the `swsc-probe` command-line tool, and every hardware detail has been verified empirically on a real device ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)). Next: Stage 3, the architecture of the mapping engine and the SwiftUI Menu Bar app.
+> **Project Status:** Stages 1 and 2 complete; Stages 3–6 architecture and backlog specified. The repository contains the `SWSCKit` library (HID report decoding/encoding + IOKit transport) and the `swsc-probe` command-line tool, every hardware detail has been verified empirically on a real device ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)), and the remaining milestones (Core Engine, macOS Runtime, SwiftUI Menu Bar App MVP v1.0, and On-the-Fly `REC` / Release) are specified in [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Vision
 
@@ -86,10 +86,24 @@ Run `swift run swsc-probe --help` or `swift run swsc-probe <subcommand> --help` 
 
 **Exit codes:** `0` success, `1` no data collected, `64` usage error, `69` device not found or disconnected, `74` open/report I/O failure, `77` permission denied.
 
+## Roadmap
+
+Development is structured into incremental milestones tracked in [`docs/roadmap.md`](docs/roadmap.md) and [GitHub Issues](https://github.com/txhiago/open-swsc/issues):
+
+- **Stage 1 & Stage 2 (Complete):** `SWSCKit` HID protocol + `IOKitTransport`, `swsc-probe` CLI, and full empirical hardware verification with captured wire fixtures.
+- **Stage 3 (`#4`–`#6`):** Pure Swift profile/action/macro schema v1, `ProfileStore`, asymmetric button debouncing, per-axis deadzone/hysteresis conditioning, deterministic `MappingEngine`, and `LEDPolicyEvaluator`.
+- **Stage 4 (`#7`–`#11`):** `SWSCRuntime` macOS integration (`CGEvent` synthesis with zero-stuck-key tracking, IOKit hot-plug `DeviceSessionManager`, frontmost-app profile switching, Input Monitoring & Accessibility monitoring, `MacroRunner`, and `RuntimeCoordinator`).
+- **Stage 5 — MVP v1.0 (`#12`–`#15`):** Native SwiftUI Menu Bar app (`OpenSWSC.app` built from SwiftPM via `scripts/bundle-app.sh`), interactive live controller visualizer, profile/binding/UI macro editor, and hardware tuning UI.
+- **Stage 6 — v1.1 & Release (`#16`–`#18`):** On-the-fly macro recording via the physical `REC` button and red LED workflow, built-in starter profiles, Launch at Login, app icon, release DMG/signing scripts, and user guide.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) — Project rules, workflow conventions, and context entry point for AI agents.
 - [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) — Hardware specifications, live-captured USB HID descriptor, decoded Input/Feature reports, macOS integration notes, and the empirical verification results.
+- [`docs/architecture.md`](docs/architecture.md) — System architecture, target boundaries, Swift 6 concurrency model, safety invariants, and testing strategy.
+- [`docs/profile-schema.md`](docs/profile-schema.md) — JSON Schema v1 specification for profiles, bindings, macros, and hardware tuning.
+- [`docs/roadmap.md`](docs/roadmap.md) — Detailed delivery roadmap, dependency waves, and GitHub Issues execution backlog.
+- [`docs/adr/`](docs/adr/0001-mvp-scope-and-rec-phasing.md) — Architecture Decision Records (`0001`–`0003`).
 
 ## License
 
