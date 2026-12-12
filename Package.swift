@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "SWSCKit", targets: ["SWSCKit"]),
         .library(name: "SWSCRuntime", targets: ["SWSCRuntime"]),
         .executable(name: "swsc-probe", targets: ["swsc-probe"]),
+        .executable(name: "OpenSWSC", targets: ["OpenSWSC"]),
     ],
     targets: [
         .target(
@@ -30,6 +31,10 @@ let package = Package(
         .executableTarget(
             name: "swsc-probe",
             dependencies: ["SWSCKit"]
+        ),
+        .executableTarget(
+            name: "OpenSWSC",
+            dependencies: ["SWSCKit", "SWSCRuntime"]
         ),
         .testTarget(
             name: "SWSCKitTests",
