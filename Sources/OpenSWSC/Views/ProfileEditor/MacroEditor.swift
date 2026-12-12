@@ -1,27 +1,47 @@
 // The step-by-step macro editor (MVP v1.0): name, playback mode, overlap policy, and an ordered list of
 // key, mouse, and delay steps. `REC` recording (Stage 6) produces the same `MacroDefinition`.
+//
+// `macro` is a fresh-reading `Binding<MacroDefinition>` and each step row is keyed by a stable `UUID`
+// rather than its array offset, so reordering or deleting a step never reuses another row's focus/recorder
+// state and a disappearing deleted row never resurrects itself on `.onDisappear`.
 
 import SwiftUI
 import SWSCKit
 
-/// Form sections that edit one macro. Every change is passed to `onChange` as a whole new definition.
+/// Form sections that edit one macro through a fresh-reading binding.
 struct MacroEditorSections: View {
-    let macro: MacroDefinition
-    let onChange: (MacroDefinition) -> Void
+    let macro: Binding<MacroDefinition>
+
+    @State private var stepIDs: [UUID]
+
+    init(macro: Binding<MacroDefinition>) {
+        self.macro = macro
+        _stepIDs = State(initialValue: macro.wrappedValue.steps.map { _ in UUID() })
+    }
+
+    private var currentMacro: MacroDefinition { macro.wrappedValue }
+
+    /// Pairs each step with its stable identity.
+    private var indexedRows: [(id: UUID, index: Int, step: MacroStep)] {
+        let steps = currentMacro.steps
+        let count = min(stepIDs.count, steps.count)
+        return (0..<count).map { index in (stepIDs[index], index, steps[index]) }
+    }
 
     var body: some View {
+        let value = currentMacro
         Section("Macro") {
-            CommittingTextField(title: "Name", value: macro.name, prompt: "Macro name") { text in
+            CommittingTextField(title: "Name", value: value.name, prompt: "Macro name") { text in
                 update { $0.name = text.trimmingCharacters(in: .whitespacesAndNewlines) }
                 return true
             }
-            Picker("Playback", selection: Binding(get: { macro.playbackMode }, set: { mode in update { $0.playbackMode = mode } })) {
+            Picker("Playback", selection: Binding(get: { value.playbackMode }, set: { mode in update { $0.playbackMode = mode } })) {
                 ForEach(MacroPlaybackMode.allCases, id: \.self) { mode in
                     Text(Self.title(of: mode)).tag(mode)
                 }
             }
             Picker("If triggered while running", selection: Binding(
-                get: { macro.overlapPolicy },
+                get: { value.overlapPolicy },
                 set: { policy in update { $0.overlapPolicy = policy } }
             )) {
                 ForEach(MacroOverlapPolicy.allCases, id: \.self) { policy in
@@ -31,43 +51,94 @@ struct MacroEditorSections: View {
         }
 
         Section {
-            if macro.steps.isEmpty {
+            if value.steps.isEmpty {
                 EditorNote(text: "No steps yet. Add keys, clicks, and delays below; they run top to bottom.")
             }
-            ForEach(Array(macro.steps.enumerated()), id: \.offset) { index, step in
+            ForEach(indexedRows, id: \.id) { row in
                 MacroStepRow(
-                    index: index,
-                    count: macro.steps.count,
-                    step: step,
-                    onChange: { newStep in update { $0.steps[index] = newStep } },
-                    move: { offset in move(from: index, by: offset) },
-                    duplicate: { update { $0.steps.insert(step, at: index + 1) } },
-                    delete: { update { $0.steps.remove(at: index) } }
+                    index: row.index,
+                    count: value.steps.count,
+                    step: row.step,
+                    onChange: { newStep in updateStep(id: row.id, to: newStep) },
+                    move: { offset in moveStep(id: row.id, by: offset) },
+                    duplicate: { duplicateStep(id: row.id) },
+                    delete: { deleteStep(id: row.id) }
                 )
             }
             .onMove { source, destination in
+                stepIDs.move(fromOffsets: source, toOffset: destination)
                 update { $0.steps.move(fromOffsets: source, toOffset: destination) }
             }
-            MacroStepComposer { step in update { $0.steps.append(step) } }
+            MacroStepComposer { step in
+                appendStep(step)
+            }
         } header: {
-            Text("Steps (\(macro.steps.count))")
+            Text("Steps (\(value.steps.count))")
         } footer: {
             Text("Delays accept \(ProfileSchema.macroDelayMillisecondsRange.lowerBound)…\(ProfileSchema.macroDelayMillisecondsRange.upperBound) ms. Press and Release steps should come in pairs.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .onChange(of: value.steps.count) { _, newCount in
+            syncStepIDs(to: newCount)
+        }
     }
 
     private func update(_ change: (inout MacroDefinition) -> Void) {
-        var copy = macro
+        let latest = macro.wrappedValue
+        var copy = latest
         change(&copy)
-        if copy != macro { onChange(copy) }
+        if copy != latest { macro.wrappedValue = copy }
     }
 
-    private func move(from index: Int, by offset: Int) {
+    private func appendStep(_ step: MacroStep) {
+        syncStepIDs(to: macro.wrappedValue.steps.count)
+        stepIDs.append(UUID())
+        update { $0.steps.append(step) }
+    }
+
+    private func updateStep(id: UUID, to newStep: MacroStep) {
+        guard let index = stepIDs.firstIndex(of: id),
+              macro.wrappedValue.steps.indices.contains(index)
+        else { return }
+        update { $0.steps[index] = newStep }
+    }
+
+    private func moveStep(id: UUID, by offset: Int) {
+        guard let index = stepIDs.firstIndex(of: id) else { return }
         let target = index + offset
-        guard macro.steps.indices.contains(index), macro.steps.indices.contains(target) else { return }
+        guard stepIDs.indices.contains(target),
+              macro.wrappedValue.steps.indices.contains(index),
+              macro.wrappedValue.steps.indices.contains(target)
+        else { return }
+        stepIDs.swapAt(index, target)
         update { $0.steps.swapAt(index, target) }
+    }
+
+    private func duplicateStep(id: UUID) {
+        guard let index = stepIDs.firstIndex(of: id),
+              macro.wrappedValue.steps.indices.contains(index)
+        else { return }
+        let copyStep = macro.wrappedValue.steps[index]
+        stepIDs.insert(UUID(), at: index + 1)
+        update { $0.steps.insert(copyStep, at: index + 1) }
+    }
+
+    private func deleteStep(id: UUID) {
+        guard let index = stepIDs.firstIndex(of: id),
+              macro.wrappedValue.steps.indices.contains(index)
+        else { return }
+        // Remove the stable ID first so any `.onDisappear` commit from the departing row is dropped.
+        stepIDs.remove(at: index)
+        update { $0.steps.remove(at: index) }
+    }
+
+    private func syncStepIDs(to count: Int) {
+        if stepIDs.count < count {
+            stepIDs.append(contentsOf: (0..<(count - stepIDs.count)).map { _ in UUID() })
+        } else if stepIDs.count > count {
+            stepIDs.removeLast(stepIDs.count - count)
+        }
     }
 
     static func title(of mode: MacroPlaybackMode) -> String {
@@ -232,9 +303,11 @@ private struct MacroStepComposer: View {
                 }
             }
             if kind.isKey {
+                let targetKind = kind
                 ShortcutRecorderView(title: "Record key to add", combo: nil) { combo in
-                    add(kind.step(with: combo))
+                    add(targetKind.step(with: combo))
                 }
+                .id(targetKind)
             } else {
                 HStack {
                     Spacer()

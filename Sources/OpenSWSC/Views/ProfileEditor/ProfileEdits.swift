@@ -13,14 +13,24 @@ enum ProfileEdits {
         profile.layers[layer]?.buttons[button]
     }
 
-    /// The Base-layer action `button` inherits in `layer`, or `nil` when it does not inherit one: the layer
-    /// is Base, fallback is off, the button has its own action (including `.disabled`), or Base is unbound.
+    /// The active Base-layer action `button` inherits in `layer`, or `nil` when it does not inherit an active
+    /// action: the layer is Base, fallback is off, the button has its own action (including `.disabled`), or
+    /// Base is unbound / `.disabled`.
     static func inheritedAction(of button: MappableButton, in layer: LayerKey, profile: Profile) -> Action? {
         guard layer.shiftMask != .base, profile.fallbackToBaseLayer else { return nil }
         let own = ownBinding(of: button, in: layer, profile: profile)?.action ?? .none
         guard own == .none else { return nil }
         let base = profile.layers[layer.baseLayer]?.buttons[button]?.action ?? .none
-        return base == .none ? nil : base
+        return (base == .none || base == .disabled) ? nil : base
+    }
+
+    /// `true` when `button` is unbound in a shifted layer with fallback on and the Base layer explicitly
+    /// sets it to `.disabled`.
+    static func inheritsBaseDisabled(of button: MappableButton, in layer: LayerKey, profile: Profile) -> Bool {
+        guard layer.shiftMask != .base, profile.fallbackToBaseLayer else { return false }
+        let own = ownBinding(of: button, in: layer, profile: profile)?.action ?? .none
+        guard own == .none else { return false }
+        return profile.layers[layer.baseLayer]?.buttons[button]?.action == .disabled
     }
 
     /// How many buttons of `layer` currently use a Base-layer binding.

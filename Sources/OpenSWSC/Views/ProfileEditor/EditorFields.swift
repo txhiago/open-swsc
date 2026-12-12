@@ -1,15 +1,19 @@
 // Text and number fields that edit a local buffer and commit once: on Return, when focus leaves, or when
 // the field disappears (for example because another control or profile was selected). Saving on every
 // keystroke would write the profile file per character and could save half-typed invalid values.
+//
+// External value changes (such as Stepper/Slider adjustments or Clear Binding) always resynchronize the
+// displayed buffer so an active `NSTextField` focus cannot later revert the external change.
 
 import SwiftUI
 
 /// A text field that commits on submit / focus loss / disappear. `commit` returns `false` to reject the
-/// text, which then reverts to `value`.
+/// text, which then reverts to `value`. Increment `resetToken` to discard an uncommitted draft cleanly.
 struct CommittingTextField: View {
     let title: String
     let value: String
     var prompt: String?
+    var resetToken: Int = 0
     let commit: (String) -> Bool
 
     @State private var text = ""
@@ -24,7 +28,11 @@ struct CommittingTextField: View {
                 if !focused { apply() }
             }
             .onChange(of: value) { _, newValue in
-                if !isFocused { text = newValue }
+                text = newValue
+            }
+            .onChange(of: resetToken) { _, _ in
+                text = value
+                isFocused = false
             }
             .onDisappear(perform: apply)
     }
@@ -60,8 +68,21 @@ struct CommittingIntegerField: View {
                     Text(unit)
                         .foregroundStyle(.secondary)
                 }
-                Stepper(title, value: Binding(get: { value }, set: { commit(clamp($0)) }), in: range, step: step)
-                    .labelsHidden()
+                Stepper(
+                    title,
+                    value: Binding(
+                        get: { value },
+                        set: { newValue in
+                            let clamped = clamp(newValue)
+                            text = String(clamped)
+                            isFocused = false
+                            if clamped != value { commit(clamped) }
+                        }
+                    ),
+                    in: range,
+                    step: step
+                )
+                .labelsHidden()
             }
         }
         .onAppear { text = String(value) }
@@ -69,7 +90,7 @@ struct CommittingIntegerField: View {
             if !focused { apply() }
         }
         .onChange(of: value) { _, newValue in
-            if !isFocused { text = String(newValue) }
+            text = String(newValue)
         }
         .onDisappear(perform: apply)
     }
@@ -107,13 +128,20 @@ struct SpeedEditor: View {
                 Slider(
                     value: Binding(
                         get: { dragValue ?? min(max(value, Self.sliderRange.lowerBound), Self.sliderRange.upperBound) },
-                        set: { dragValue = $0 }
+                        set: { newValue in
+                            dragValue = newValue
+                            text = Self.format(Self.roundedSliderValue(newValue))
+                        }
                     ),
                     in: Self.sliderRange
                 ) { editing in
-                    if !editing, let dragValue {
+                    if editing {
+                        isFocused = false
+                    } else if let dragValue {
+                        let rounded = Self.roundedSliderValue(dragValue)
                         self.dragValue = nil
-                        commit((dragValue * 20).rounded() / 20)
+                        text = Self.format(rounded)
+                        if rounded != value { commit(rounded) }
                     }
                 }
                 .frame(minWidth: 80)
@@ -133,9 +161,14 @@ struct SpeedEditor: View {
             if !focused { apply() }
         }
         .onChange(of: value) { _, newValue in
-            if !isFocused { text = Self.format(newValue) }
+            if dragValue == nil {
+                text = Self.format(newValue)
+            }
         }
-        .onDisappear(perform: apply)
+        .onDisappear {
+            dragValue = nil
+            apply()
+        }
     }
 
     private func apply() {
@@ -144,7 +177,12 @@ struct SpeedEditor: View {
             text = Self.format(value)
             return
         }
+        text = Self.format(number)
         if number != value { commit(number) }
+    }
+
+    private static func roundedSliderValue(_ raw: Double) -> Double {
+        (raw * 20).rounded() / 20
     }
 
     static func format(_ value: Double) -> String {

@@ -72,7 +72,8 @@ enum EditorFormatting {
         23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "O", 32: "U", 33: "[",
         34: "I", 35: "P", 36: "Return", 37: "L", 38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",",
         44: "/", 45: "N", 46: "M", 47: ".", 48: "Tab", 49: "Space", 50: "`", 51: "Delete", 53: "Esc",
-        57: "Caps Lock",
+        54: "Right Command", 55: "Command", 56: "Shift", 57: "Caps Lock", 58: "Option", 59: "Control",
+        60: "Right Shift", 61: "Right Option", 62: "Right Control", 63: "Function",
         65: "Keypad .", 67: "Keypad *", 69: "Keypad +", 71: "Keypad Clear", 75: "Keypad /", 76: "Enter",
         78: "Keypad -", 81: "Keypad =", 82: "Keypad 0", 83: "Keypad 1", 84: "Keypad 2", 85: "Keypad 3",
         86: "Keypad 4", 87: "Keypad 5", 88: "Keypad 6", 89: "Keypad 7", 91: "Keypad 8", 92: "Keypad 9",
@@ -140,7 +141,7 @@ enum EditorFormatting {
             .joined(separator: " + ")
     }
 
-    /// A compact name for segmented pickers (`"Base"`, `"S1"`, `"1+2"`).
+    /// A compact name for segmented pickers (`"Base"`, `"Shift 1"`, `"1+2"`).
     static func shortName(_ mask: ShiftMask) -> String {
         guard mask != .base else { return "Base" }
         let bits = [(ShiftMask.shift1, "1"), (.shift2, "2"), (.shift3, "3")].filter { mask.contains($0.0) }.map(\.1)

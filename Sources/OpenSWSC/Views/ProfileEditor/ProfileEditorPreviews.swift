@@ -66,7 +66,7 @@ private struct MacroPreview: View {
 
     var body: some View {
         Form {
-            MacroEditorSections(macro: macro) { macro = $0 }
+            MacroEditorSections(macro: $macro)
         }
         .formStyle(.grouped)
         .frame(width: 360, height: 640)

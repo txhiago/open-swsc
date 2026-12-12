@@ -1,5 +1,9 @@
 // Editors for one `Action`: a type picker plus the fields of the chosen type. Used for button bindings
 // and, in compact form, for each discrete puck direction.
+//
+// `action` is a fresh-reading `Binding<Action>` so late commits (such as `.onDisappear` on a number field
+// or an armed shortcut recorder) guard against the latest action type and never revert an explicit switch
+// or `Clear Binding`.
 
 import SwiftUI
 import SWSCKit
@@ -52,19 +56,19 @@ enum ActionKind: String, CaseIterable, Identifiable {
 /// key is recorded. Switching between Tap and Hold keeps the recorded shortcut. Give the view an `.id` per
 /// edited target so the pending choice resets when the target changes.
 struct ActionEditorView: View {
-    let action: Action
+    let action: Binding<Action>
     /// Offers `.disabled` (button bindings only; it is meaningless for puck directions).
     var allowsDisabled = true
     /// Shows macro steps in a sheet instead of inline (puck directions).
     var editsMacroInSheet = false
     /// Default name for a new macro.
     var newMacroName = "Macro"
-    let onChange: (Action) -> Void
 
     @State private var pendingKeyKind: ActionKind?
     @State private var isMacroSheetPresented = false
 
-    private var shownKind: ActionKind { pendingKeyKind ?? ActionKind(action) }
+    private var currentAction: Action { action.wrappedValue }
+    private var shownKind: ActionKind { pendingKeyKind ?? ActionKind(currentAction) }
 
     var body: some View {
         Picker("Action", selection: Binding(get: { shownKind }, set: choose)) {
@@ -72,7 +76,7 @@ struct ActionEditorView: View {
                 Text(kind.title).tag(kind)
             }
         }
-        .onChange(of: action) { _, _ in pendingKeyKind = nil }
+        .onChange(of: currentAction) { _, _ in pendingKeyKind = nil }
 
         fields
     }
@@ -85,19 +89,27 @@ struct ActionEditorView: View {
         case .disabled:
             EditorNote(text: "The button does nothing in this layer, even when the Base layer has a binding.")
         case .keyTap, .keyHold:
+            let targetKind = shownKind
             ShortcutRecorderView(combo: currentCombo) { combo in
                 pendingKeyKind = nil
-                onChange(shownKind == .keyHold ? .keyHold(combo) : .keyTap(combo))
+                action.wrappedValue = targetKind == .keyHold ? .keyHold(combo) : .keyTap(combo)
             }
-            if shownKind == .keyHold {
+            .id(targetKind)
+            if targetKind == .keyHold {
                 EditorNote(text: "Held while the control is held, released when it is released.")
             }
         case .mouseClick:
-            if case let .mouseClick(button, count) = action {
-                mouseButtonPicker(button) { onChange(.mouseClick(button: $0, clickCount: count)) }
+            if case let .mouseClick(button, count) = currentAction {
+                mouseButtonPicker(button) { newButton in
+                    guard case let .mouseClick(_, currentCount) = action.wrappedValue else { return }
+                    action.wrappedValue = .mouseClick(button: newButton, clickCount: currentCount)
+                }
                 Picker("Clicks", selection: Binding(
                     get: { count },
-                    set: { onChange(.mouseClick(button: button, clickCount: $0)) }
+                    set: { newCount in
+                        guard case let .mouseClick(currentButton, _) = action.wrappedValue else { return }
+                        action.wrappedValue = .mouseClick(button: currentButton, clickCount: newCount)
+                    }
                 )) {
                     ForEach(Array(ProfileSchema.clickCountRange), id: \.self) { value in
                         Text(EditorFormatting.clickName(value)).tag(value)
@@ -106,27 +118,32 @@ struct ActionEditorView: View {
                 .pickerStyle(.segmented)
             }
         case .mouseButtonHold:
-            if case let .mouseButtonHold(button) = action {
-                mouseButtonPicker(button) { onChange(.mouseButtonHold($0)) }
+            if case let .mouseButtonHold(button) = currentAction {
+                mouseButtonPicker(button) { newButton in
+                    guard case .mouseButtonHold = action.wrappedValue else { return }
+                    action.wrappedValue = .mouseButtonHold(newButton)
+                }
             }
         case .scrollStep:
-            if case let .scrollStep(deltaX, deltaY) = action {
-                CommittingIntegerField(title: "Vertical (Y)", value: deltaY, range: -100...100) {
-                    onChange(.scrollStep(deltaX: deltaX, deltaY: $0))
+            if case let .scrollStep(deltaX, deltaY) = currentAction {
+                CommittingIntegerField(title: "Vertical (Y)", value: deltaY, range: -100...100) { newY in
+                    guard case let .scrollStep(currentX, _) = action.wrappedValue else { return }
+                    action.wrappedValue = .scrollStep(deltaX: currentX, deltaY: newY)
                 }
-                CommittingIntegerField(title: "Horizontal (X)", value: deltaX, range: -100...100) {
-                    onChange(.scrollStep(deltaX: $0, deltaY: deltaY))
+                CommittingIntegerField(title: "Horizontal (X)", value: deltaX, range: -100...100) { newX in
+                    guard case let .scrollStep(_, currentY) = action.wrappedValue else { return }
+                    action.wrappedValue = .scrollStep(deltaX: newX, deltaY: currentY)
                 }
                 EditorNote(text: "One scroll impulse per press. Positive Y scrolls up, positive X scrolls right.")
             }
         case .macro:
-            if case let .macro(macro) = action {
+            if case let .macro(macro) = currentAction {
                 if editsMacroInSheet {
-                    LabeledContent(EditorFormatting.text(for: action)) {
+                    LabeledContent(EditorFormatting.text(for: currentAction)) {
                         Button("Edit Macro…") { isMacroSheetPresented = true }
                     }
                     .sheet(isPresented: $isMacroSheetPresented) {
-                        MacroEditorSheet(macro: macro) { onChange(.macro($0)) }
+                        MacroEditorSheet(macro: macroBinding(fallback: macro))
                     }
                 } else {
                     EditorNote(text: "Edit the macro's steps below.", systemImage: "list.number")
@@ -135,8 +152,21 @@ struct ActionEditorView: View {
         }
     }
 
+    private func macroBinding(fallback: MacroDefinition) -> Binding<MacroDefinition> {
+        Binding(
+            get: {
+                if case let .macro(current) = action.wrappedValue { return current }
+                return fallback
+            },
+            set: { updated in
+                guard case .macro = action.wrappedValue else { return }
+                action.wrappedValue = .macro(updated)
+            }
+        )
+    }
+
     private var currentCombo: KeyCombo? {
-        switch action {
+        switch currentAction {
         case let .keyTap(combo), let .keyHold(combo): return combo
         default: return nil
         }
@@ -155,28 +185,28 @@ struct ActionEditorView: View {
         pendingKeyKind = nil
         switch kind {
         case .none:
-            onChange(.none)
+            action.wrappedValue = .none
         case .disabled:
-            onChange(.disabled)
+            action.wrappedValue = .disabled
         case .keyTap, .keyHold:
             if let combo = currentCombo {
-                onChange(kind == .keyHold ? .keyHold(combo) : .keyTap(combo))
+                action.wrappedValue = kind == .keyHold ? .keyHold(combo) : .keyTap(combo)
             } else {
                 pendingKeyKind = kind
             }
         case .mouseClick:
-            onChange(.mouseClick(button: currentMouseButton ?? .left, clickCount: 1))
+            action.wrappedValue = .mouseClick(button: currentMouseButton ?? .left, clickCount: 1)
         case .mouseButtonHold:
-            onChange(.mouseButtonHold(currentMouseButton ?? .left))
+            action.wrappedValue = .mouseButtonHold(currentMouseButton ?? .left)
         case .scrollStep:
-            onChange(.scrollStep(deltaX: 0, deltaY: 1))
+            action.wrappedValue = .scrollStep(deltaX: 0, deltaY: 1)
         case .macro:
-            onChange(.macro(MacroDefinition(name: newMacroName)))
+            action.wrappedValue = .macro(MacroDefinition(name: newMacroName))
         }
     }
 
     private var currentMouseButton: MouseButton? {
-        switch action {
+        switch currentAction {
         case let .mouseClick(button, _), let .mouseButtonHold(button): return button
         default: return nil
         }
@@ -185,15 +215,14 @@ struct ActionEditorView: View {
 
 /// A sheet with the macro editor, for compact places such as puck directions.
 struct MacroEditorSheet: View {
-    let macro: MacroDefinition
-    let onChange: (MacroDefinition) -> Void
+    let macro: Binding<MacroDefinition>
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                MacroEditorSections(macro: macro, onChange: onChange)
+                MacroEditorSections(macro: macro)
             }
             .formStyle(.grouped)
             Divider()

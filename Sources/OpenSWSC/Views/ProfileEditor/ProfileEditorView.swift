@@ -1,9 +1,9 @@
 // The profile, binding, and macro editor shown next to the controller visualizer.
 //
-// Layout (top to bottom): the profile bar (edited profile, active state, profile commands), any store
-// error, then two tabs: "Bindings" (layer selector + binding inspector for the control selected in the
-// visualizer) and "Profile" (name, default, fallback, and app associations). Selecting a control in the
-// visualizer switches to "Bindings".
+// Layout (top to bottom): the profile bar (edited profile, active state, profile commands), then two
+// tabs: "Bindings" (layer selector + binding inspector for the control selected in the visualizer) and
+// "Profile" (name, default, fallback, and app associations). Store errors are shown once by
+// `MainWindowView`. Selecting a control in the visualizer switches to "Bindings".
 //
 // Every edit is saved through `AppModel.saveProfile(_:)` as soon as it is committed. Edits address the
 // profile by ID, so a text field that commits while disappearing (because another profile was chosen)
@@ -24,7 +24,6 @@ struct ProfileEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.profiles.isEmpty {
-                storeErrorBanner
                 EmptyProfilesView(model: model, requestNew: requestNewProfile)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -40,8 +39,6 @@ struct ProfileEditorView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
-
-                storeErrorBanner
 
                 if let profile = model.selectedProfile {
                     editor(for: profile)
@@ -98,42 +95,12 @@ struct ProfileEditorView: View {
                 )
             case .profile:
                 ProfileSettingsSections(model: model, profile: binding)
+                    .id(profile.id)
                 AppAssociationSections(profile: binding)
                     .id(profile.id)
             }
         }
         .formStyle(.grouped)
-    }
-
-    /// The store error, if any, with a dismiss button.
-    @ViewBuilder
-    private var storeErrorBanner: some View {
-        if let error = model.lastStoreError {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                Text(error)
-                    .font(.callout)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    model.lastStoreError = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Dismiss")
-                .accessibilityLabel("Dismiss error")
-            }
-            .padding(10)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .combine)
-        }
     }
 
     /// A binding to one profile by ID: reads the latest saved version and saves edits through the model.
