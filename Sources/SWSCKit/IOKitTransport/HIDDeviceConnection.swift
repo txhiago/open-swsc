@@ -16,6 +16,8 @@ import IOKit.hid
 /// - While open, the connection keeps itself alive through a retained `Unmanaged` context
 ///   pointer, so IOKit never calls back into a deallocated object. `close()` unregisters all
 ///   callbacks, unschedules and closes the device, and only then releases that reference.
+/// - IOKit removes a callback registration only when the `context` matches the one it was
+///   registered with, so unregistering always passes that same pointer (never `nil`).
 /// - The input report buffer is a stable heap allocation owned by the connection and freed
 ///   only after the callback is unregistered.
 /// - Always call `close()` (also on `SIGINT`); otherwise the connection is intentionally leaked.
@@ -36,6 +38,8 @@ public final class HIDDeviceConnection {
     private var inputHandler: (@MainActor (InputReportEvent) -> Void)?
     private var removalHandler: (@MainActor () -> Void)?
     private var isReceivingInput = false
+    private var isRemovalCallbackRegistered = false
+    private var isScheduled = false
 
     private init(device: IOHIDDevice, info: HIDDeviceInfo, mode: HIDOpenMode) {
         self.device = device
@@ -61,7 +65,9 @@ public final class HIDDeviceConnection {
         let context = Unmanaged.passRetained(connection)
         connection.retainedSelf = context
         IOHIDDeviceRegisterRemovalCallback(discovered.device, hidRemovalCallback, context.toOpaque())
+        connection.isRemovalCallbackRegistered = true
         IOHIDDeviceScheduleWithRunLoop(discovered.device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        connection.isScheduled = true
         return connection
     }
 
@@ -85,12 +91,20 @@ public final class HIDDeviceConnection {
         )
     }
 
-    /// Stops delivering Input Reports.
+    /// Stops delivering Input Reports. Safe to call more than once and after `close()`.
     public func stopInputReports() {
+        inputHandler = nil
         guard isReceivingInput else { return }
         isReceivingInput = false
-        IOHIDDeviceRegisterInputReportCallback(device, inputBuffer.pointer, inputBuffer.capacity, nil, nil)
-        inputHandler = nil
+        // Must be the same context as in `startInputReports`, or IOKit keeps the old registration.
+        // `retainedSelf` is still set here: `close()` releases it only after this call.
+        IOHIDDeviceRegisterInputReportCallback(
+            device,
+            inputBuffer.pointer,
+            inputBuffer.capacity,
+            nil,
+            retainedSelf?.toOpaque()
+        )
     }
 
     /// Sends a raw report with `IOHIDDeviceSetReport`.
@@ -124,15 +138,26 @@ public final class HIDDeviceConnection {
     }
 
     /// Unregisters callbacks, unschedules and closes the device. Safe to call more than once.
+    ///
+    /// Each step is tracked separately, so a repeated call never unregisters, unschedules,
+    /// closes, or releases twice.
     public func close() {
         guard isOpen else { return }
         isOpen = false
         stopInputReports()
-        IOHIDDeviceRegisterRemovalCallback(device, nil, nil)
-        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        IOHIDDeviceClose(device, mode.ioOptions)
+        if isRemovalCallbackRegistered {
+            isRemovalCallbackRegistered = false
+            // Same context as in `open`, so IOKit actually removes the registration.
+            IOHIDDeviceRegisterRemovalCallback(device, nil, retainedSelf?.toOpaque())
+        }
         removalHandler = nil
-        // Balance `passRetained` last: IOKit can no longer reach this object.
+        if isScheduled {
+            isScheduled = false
+            IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        }
+        // Close with default options: the open mode (shared or seize) is not repeated here.
+        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        // Balance `passRetained` last: no IOKit registration refers to this object anymore.
         retainedSelf?.release()
         retainedSelf = nil
     }

@@ -16,7 +16,9 @@ public final class HIDDeviceBrowser {
         vendorID: Int = HardwareConstants.vendorID,
         productID: Int = HardwareConstants.productID
     ) {
-        manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        // kIOHIDManagerOptionIndependentDevices: devices are opened, scheduled and closed one by one by
+        // `HIDDeviceConnection`, independently of the manager, and may outlive it.
+        manager = IOHIDManagerCreate(kCFAllocatorDefault, IOHIDManagerOptions.independentDevices.rawValue)
         let matching: [String: Int] = [
             kIOHIDVendorIDKey: vendorID,
             kIOHIDProductIDKey: productID,
@@ -40,11 +42,13 @@ public final class HIDDeviceBrowser {
             .sorted { ($0.info.locationID ?? 0) < ($1.info.locationID ?? 0) }
     }
 
-    /// Closes the manager. Safe to call more than once.
+    /// Stops enumeration; `devices()` returns an empty list afterwards. Safe to call more than once.
+    ///
+    /// `IOHIDManagerClose` is intentionally not called: the manager is never opened with
+    /// `IOHIDManagerOpen` (only used for matching and `IOHIDManagerCopyDevices`), so there is no
+    /// open to balance. The manager itself is released with this object.
     public func close() {
-        guard !isClosed else { return }
         isClosed = true
-        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 }
 
