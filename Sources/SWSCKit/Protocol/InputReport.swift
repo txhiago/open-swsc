@@ -10,18 +10,23 @@
 /// | `20...29`    | `rz` (10-bit signed, `-512...511`)      |
 /// | `30...31`    | padding (ignored)                       |
 /// | `32...43`    | `buttonMask` (HID Buttons `1...12`)     |
-/// | `44...45`    | `profileSwitch` (expected `1`, `2`, `3`) |
+/// | `44...45`    | `profileSwitch` (raw `1`, `2`, `3`)      |
 /// | `46...47`    | padding (ignored)                       |
 public struct InputReport: Equatable, Sendable {
-    /// X axis (left/right), sign-extended from 10 bits.
+    /// X axis, sign-extended from 10 bits: left is negative (`-512`), right is positive (`+511`).
     public let x: Int16
-    /// Y axis (forward/back), sign-extended from 10 bits.
+    /// Y axis, sign-extended from 10 bits: forward (away from the user) is negative (`-512`),
+    /// back (toward the user) is positive (`+511`).
     public let y: Int16
-    /// Rz axis (twist), sign-extended from 10 bits.
+    /// Rz axis (twist in place), sign-extended from 10 bits: counter-clockwise is negative
+    /// (`-512`), clockwise is positive (`+511`).
     public let rz: Int16
-    /// 12-bit button mask. Bit `n - 1` is HID Button `n` (`1...12`).
+    /// 12-bit button mask. Bit `n - 1` is HID Button `n` (`1...12`);
+    /// see `HardwareConstants.buttonNames` for the physical controls.
     public let buttonMask: UInt16
-    /// Raw 2-bit profile selector value. Expected `1`, `2` or `3`; `0` is the HID Null State.
+    /// Raw 2-bit profile selector value as sent on the wire. Expected `1`, `2` or `3`; `0` is the
+    /// HID Null State. The raw value is inverted relative to the position printed on the housing:
+    /// use `physicalProfilePosition` for the position the user sees.
     public let profileSwitch: UInt8
     /// The exact bytes this report was decoded from (including the Report ID byte).
     public let rawBytes: [UInt8]
@@ -74,6 +79,13 @@ public struct InputReport: Equatable, Sendable {
         HardwareConstants.profileSwitchPositions.contains(profileSwitch)
     }
 
+    /// The position printed on the housing (`1...3`), or `nil` for an unexpected raw value.
+    /// Verified on hardware: the switch is inverted on the wire, so
+    /// `physicalPosition = 4 - profileSwitch` (raw `3` is position `1`, raw `1` is position `3`).
+    public var physicalProfilePosition: UInt8? {
+        hasValidProfileSwitch ? 4 - profileSwitch : nil
+    }
+
     /// The raw bytes formatted as space-separated hex pairs.
     public var hexString: String {
         HexFormatting.string(rawBytes)
@@ -90,13 +102,15 @@ public struct InputReport: Equatable, Sendable {
     }
 
     /// One-line human-readable summary, e.g.
-    /// `X:   -12  Y:     3  Rz:     0  buttons: 1,5 (mask 0x011)  profile: 2`.
+    /// `X:   -12  Y:     3  Rz:     0  buttons: 1,5 (mask 0x011)  profile: 3 (switch 1)`.
     public func summary(includeRaw: Bool = false) -> String {
         let buttons = pressedButtons.isEmpty ? "-" : pressedButtons.map(String.init).joined(separator: ",")
         var text = "X: \(Self.pad(x))  Y: \(Self.pad(y))  Rz: \(Self.pad(rz))"
         text += "  buttons: \(buttons) (mask \(HexFormatting.prefixed(UInt64(buttonMask), minimumDigits: 3)))"
         text += "  profile: \(profileSwitch)"
-        if !hasValidProfileSwitch {
+        if let position = physicalProfilePosition {
+            text += " (switch \(position))"
+        } else {
             text += " (unexpected)"
         }
         if includeRaw {

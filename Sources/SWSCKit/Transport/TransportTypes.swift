@@ -157,6 +157,9 @@ public struct IOReturnCode: RawRepresentable, Hashable, Sendable, CustomStringCo
     public static let aborted = IOReturnCode(0xE000_02EB)
     public static let notResponding = IOReturnCode(0xE000_02ED)
     public static let notFound = IOReturnCode(0xE000_02F0)
+    /// The USB pipe stalled: the device firmware rejected the request (USB STALL handshake).
+    /// Verified on the Strategic Commander when Feature Report ID `1` carries LED value `3`.
+    public static let pipeStalled = IOReturnCode(0xE000_5000)
 
     private static let names: [IOReturnCode: String] = [
         .success: "kIOReturnSuccess",
@@ -178,6 +181,7 @@ public struct IOReturnCode: RawRepresentable, Hashable, Sendable, CustomStringCo
         .aborted: "kIOReturnAborted",
         .notResponding: "kIOReturnNotResponding",
         .notFound: "kIOReturnNotFound",
+        .pipeStalled: "kUSBHostReturnPipeStalled",
     ]
 
     public var isSuccess: Bool { rawValue == 0 }
@@ -232,6 +236,11 @@ public enum HIDTransportError: Error, Equatable, Sendable {
                 + "If you used --seize, also try without it."
         case .noDevice, .notAttached:
             return "The device is no longer available. Check the USB connection and retry."
+        case .pipeStalled:
+            return "The controller firmware rejected the report with a USB STALL. This usually means a value the "
+                + "firmware does not accept, such as LED slot value 3 in Feature Report ID 1 (only 0 = off, "
+                + "1 = on, 2 = fast blink are accepted). The device keeps its previous state; resend with a "
+                + "supported value."
         default:
             return nil
         }

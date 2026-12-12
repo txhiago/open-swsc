@@ -25,17 +25,21 @@ enum BlinkCommand {
             Console.out("warning: sending 0 (HID Null State) because --allow-zero was given.")
         }
         let timingCode = session.sendFeature(timing.bytes, label: "blink on \(timing.onTime), off \(timing.offTime)")
+        Console.out("  " + timing.timingDescription)
         guard timingCode.isSuccess else {
             return ProbeExitCode(code: timingCode)
         }
 
         if let ledReport {
+            if ledReport.containsFirmwareRejectedValue {
+                Console.out("note: mode 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
+            }
             let ledCode = session.sendFeature(ledReport.bytes, label: "LED mode \(options.mode)")
-            Console.out("  slot values (0-5 green, 6 REC): " + ledReport.slotValues.map(String.init).joined(separator: " "))
+            Console.out("  " + ledReport.slotValuesDescription)
             guard ledCode.isSuccess else {
                 return ProbeExitCode(code: ledCode)
             }
-            Console.out("Time one full on/off cycle to derive the real duration of one unit. Run 'swsc-probe led --off' to stop.")
+            Console.out("Run 'swsc-probe led --off' to stop.")
         }
         return .success
     }

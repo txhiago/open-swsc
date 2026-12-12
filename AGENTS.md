@@ -11,7 +11,9 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 - Native macOS application built with **Swift** and **SwiftUI** (Menu Bar presence + modern configuration window).
 - User-space USB HID communication via **IOKit** (`IOHIDManager` / `IOHIDDevice`).
 - Input synthesis (keyboard shortcuts, macros, mouse/scroll actions) via **CoreGraphics** (`CGEvent`).
-- Support for the controller's full hardware feature set: 3-axis puck (`X`, `Y`, `Rz`), 6 programmable buttons, 3 thumb `Shift` modifiers, 3-position profile selector switch, Zoom `+`/`-` rocker, `REC` macro button, and full hardware LED control (green button LEDs, red `REC` LED, and hardware blink timing).
+- Support for the controller's full hardware feature set: 3-axis puck (`X`, `Y`, `Rz`), 6 programmable buttons, 3 thumb `Shift` modifiers, 3-position profile selector switch, Zoom `+`/`-` rocker, `REC` macro button, and full hardware LED control (amber button LEDs, red `REC` LED, and hardware blink timing).
+
+**Current status:** Stage 1 (`SWSCKit` + `swsc-probe`) and Stage 2 (empirical hardware verification, [Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)) are complete. Stage 3 (architecture of the mapping engine and the SwiftUI Menu Bar app) is next.
 
 ## 2. Repository Language & Communication Rules
 
@@ -34,7 +36,7 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 | --- | --- |
 | [`README.md`](README.md) | Public overview, goals, status, build/test commands, `swsc-probe` usage, and links to project docs. |
 | [`AGENTS.md`](AGENTS.md) | Operating rules, workflow conventions, and context entry point for AI agents. |
-| [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) | Hardware specifications, live-captured USB HID descriptor, report layouts, macOS IOKit behavior, and empirical verification checklist for the MSSC/SWSC. |
+| [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) | Hardware specifications, live-captured USB HID descriptor, report layouts, macOS IOKit behavior, and the verified empirical results (with captured frames) for the MSSC/SWSC. |
 
 ## 5. Git, Branching, and Pull Request Workflow
 
@@ -69,7 +71,7 @@ The repository is a Swift Package (`Package.swift`) with three targets:
 | `Sources/SWSCKit/IOKitTransport/` | `SWSCKit` | Thin `@MainActor` IOKit layer: device enumeration (`HIDDeviceBrowser`), open/close in shared or seize mode, raw input report callback, `SetReport`/`GetReport` (`HIDDeviceConnection`), Input Monitoring check. Raw reports only (no `IOHIDElement` values). |
 | `Sources/SWSCKit/ProbeCLI/` | `SWSCKit` | Argument parsing, options, help texts, exit codes, and the pure input event handling behind `monitor` / `deadzone` (`MonitorEventFilter`, `DeadzoneSampler`) for `swsc-probe` (kept in the library so it is unit-testable). |
 | `Sources/swsc-probe/` | `swsc-probe` (executable) | CLI entry point, run-loop/signal/stdin helpers, and the `info`, `monitor`, `deadzone`, `led`, `blink` commands. |
-| `Tests/SWSCKitTests/` | `SWSCKitTests` | Offline Swift Testing suites with byte-level fixtures for every report and the CLI parser. |
+| `Tests/SWSCKitTests/` | `SWSCKitTests` | Offline Swift Testing suites with byte-level fixtures for every report and the CLI parser. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
 
 ### Build & Test
 
@@ -87,5 +89,11 @@ With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin
 - **Raw reports, not elements:** read and write whole HID reports. Always place the report ID both in the `SetReport`/`GetReport` parameter and in `buffer[0]`.
 - **Failed callbacks:** an input report callback whose `IOReturn` is not `kIOReturnSuccess` carries an empty or stale buffer. It is classified as `InputReportEvent.Outcome.transportError` and never decoded, printed as a report, or sampled.
 - **Swift 6 concurrency:** IOKit objects are confined to the main actor and scheduled on the main run loop. C callbacks receive an unretained context and hop with `MainActor.assumeIsolated`; every `open` has a matching `close()` that unregisters callbacks before releasing the context. Unregister with the **same `context` pointer** used to register (IOKit matches registrations by context; passing `nil` leaves the old callback in place).
-- **Unverified hardware details:** keep raw values (LED slot values `0...3`, blink timing units, button numbering) configurable and printed as-is until Section 6 of the hardware reference is verified on a real device. Automated tests must never open the physical controller.
+- **Verified hardware facts:** Section 6 of the hardware reference is verified on a real device. Build on these facts instead of descriptor assumptions:
+  - The profile switch is inverted on the wire: keep the raw `InputReport.profileSwitch`, and use `InputReport.physicalProfilePosition` (`4 - raw`) for anything user-facing.
+  - LED slot values are `0` off, `1` on, `2` fast blink; `3` is rejected with a USB STALL (`kUSBHostReturnPipeStalled`, `0xe0005000`). The probe may still send `3` for experiments, but product code must stay within `HardwareConstants.ledFirmwareValueRange`.
+  - Button LEDs are amber (not green as the descriptor says); `REC` is red.
+  - Blink timing is ~13.6 ms per unit (`HardwareConstants.blinkTimingUnitMilliseconds`); ignore the descriptor's Unit Exponent.
+  - Expect contact bounce on aged units (offer optional debouncing) and incidental puck movement while `Shift` buttons are pressed.
+- **Hardware in tests:** automated tests must never open the physical controller. Add new real-device captures as literal byte vectors in `CapturedHardwareFixturesTests.swift`.
 - **Errors:** surface the exact `IOReturn` (name + hex) and actionable guidance (e.g. Input Monitoring for `kIOReturnNotPermitted`, another process for `kIOReturnExclusiveAccess`).
