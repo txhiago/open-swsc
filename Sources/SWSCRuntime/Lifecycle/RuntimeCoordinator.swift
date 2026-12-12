@@ -1,0 +1,663 @@
+// Wires the controller session, the mapping engine, and every output into one main-actor runtime (Stage 4.5).
+// Source of truth: `docs/architecture.md` (Sections 3, 4, 5.1, 5.2, 5.3) and `docs/profile-schema.md`.
+// This file must not import IOKit, CoreGraphics, ApplicationServices, AppKit, or SwiftUI.
+
+import Foundation
+import SWSCKit
+
+/// The OpenSWSC runtime: `DeviceSessionManager` -> `MappingEngine` -> (`EventSynthesizing`, `MacroRunner`,
+/// `ContinuousAxisTicker`, LED sync), driven by `FrontmostAppMonitor`, `ProfileResolver`, and
+/// `PermissionsMonitor`, and observed through `RuntimeSnapshot`.
+///
+/// **Pipeline.** Every engine call goes through one path: perform `EngineOutput.actions` strictly in order,
+/// feed the continuous axes to the ticker, write the engine's LED state, re-arm the one-shot deadline timer
+/// for `MappingEngine.nextDeadline` (so a trailing `Shift` release debounce or a puck suppression window
+/// commits without another Input Report), then publish the snapshot.
+///
+/// **Safety boundaries.** Disconnect, sleep, pause, a profile change (frontmost app, manual pin, profile or
+/// settings update), a physical profile switch move, a `RecButtonMode` change, Accessibility revocation, and
+/// `stop()` all end in the same state: the engine emits the exact release of every hold, running macros are
+/// cancelled, the ticker stops (its remainders are cleared), the deadline timer is re-armed or cancelled,
+/// and `EventSynthesizing.releaseAll()` runs as a final safety net, so no key or mouse button can stay down.
+///
+/// **Time.** The scheduler and the clock are injected and shared by the deadline timer, the ticker, and
+/// `MacroRunner`, so tests drive every timeline on one virtual clock.
+///
+/// **Re-entrancy.** Snapshot notifications are deferred until the outermost entry point finishes and are
+/// deduplicated, so `onSnapshotChange` may call any method (for example `stop()` or `setPaused(true)`).
+@MainActor
+public final class RuntimeCoordinator {
+    // MARK: Public state
+
+    /// The latest published state.
+    public private(set) var snapshot: RuntimeSnapshot = .initial
+    /// Called once per distinct snapshot, after the change that produced it is complete.
+    public var onSnapshotChange: (@MainActor (RuntimeSnapshot) -> Void)?
+    /// `true` between `start()` and `stop()`.
+    public private(set) var isRunning = false
+    /// The profiles and settings in use.
+    public private(set) var collection: ProfileCollection
+    /// The profile pinned by the user (automatic switching is off while it is set).
+    public private(set) var manualPinnedProfileID: UUID?
+
+    /// The global settings in use.
+    public var settings: AppSettings { collection.settings }
+
+    // MARK: Components
+
+    let session: DeviceSessionManager
+    let synthesizer: any EventSynthesizing
+    let macroRunner: MacroRunner
+    let ticker: ContinuousAxisTicker
+    let frontmostAppMonitor: FrontmostAppMonitor
+    let permissionsMonitor: PermissionsMonitor
+    let profileResolver: ProfileResolver
+    private let scheduler: any MacroScheduling
+    private let now: @MainActor () -> ContinuousClock.Instant
+    private let permissionPollingInterval: Duration?
+
+    // MARK: Runtime state
+
+    private(set) var engine: MappingEngine
+    private var resolutionReason: ProfileResolutionReason
+    private var frontmostApp: ActiveApplicationInfo?
+    /// The latest Input Report of the current connection (`nil` while disconnected, suspended, or stopped).
+    private var lastReport: InputReport?
+    private var isSuspendedForSleep = false
+    /// Set by the first refused synthesis (or permission check) so the cleanup runs once per revocation.
+    private var isAccessibilityBlocked = false
+    private var lastPermissions: PermissionsSnapshot = .unknown
+
+    private var deadlineWork: (any MacroScheduledWork)?
+    private var deadlineGeneration = 0
+    /// Bumped by every safety boundary, so an output whose dispatch triggered a nested boundary stops.
+    private var boundaryEpoch = 0
+
+    private var batchDepth = 0
+    private var isNotifying = false
+    private var lastNotified: RuntimeSnapshot
+
+    // MARK: Init
+
+    /// A fully injectable coordinator (tests pass fakes for every system dependency).
+    ///
+    /// - Parameters:
+    ///   - collection: The profiles and settings to start with.
+    ///   - transport: The HID transport for `DeviceSessionManager`.
+    ///   - synthesizer: The keyboard and mouse output (shared by the dispatcher, macros, and the ticker).
+    ///   - frontmostAppMonitor: Frontmost app, sleep, and wake notifications.
+    ///   - permissionsMonitor: Input Monitoring and Accessibility checks.
+    ///   - profileResolver: Selects the active profile.
+    ///   - scheduler: Runs the deadline timer, ticker ticks, and macro delays.
+    ///   - now: The clock for the deadline timer, the ticker, and the session.
+    ///   - tickerConfiguration: Tick interval and base rates of the continuous axes.
+    ///   - zeroDelayRepeatInterval: `MacroRunner`'s pause between repeat iterations without delays.
+    ///   - permissionPollingInterval: How often permissions are re-checked while running; `nil` checks only
+    ///     on `start()`, wake, and explicit refreshes.
+    public init(
+        collection: ProfileCollection = ProfileCollection(),
+        transport: any HIDDeviceTransport,
+        synthesizer: any EventSynthesizing,
+        frontmostAppMonitor: FrontmostAppMonitor,
+        permissionsMonitor: PermissionsMonitor,
+        profileResolver: ProfileResolver = ProfileResolver(),
+        scheduler: any MacroScheduling = TaskMacroScheduler(),
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
+        tickerConfiguration: ContinuousAxisTicker.Configuration = .default,
+        zeroDelayRepeatInterval: Duration = .milliseconds(10),
+        permissionPollingInterval: Duration? = .seconds(2)
+    ) {
+        let settings = collection.settings
+        self.collection = collection
+        self.synthesizer = synthesizer
+        self.frontmostAppMonitor = frontmostAppMonitor
+        self.permissionsMonitor = permissionsMonitor
+        self.profileResolver = profileResolver
+        self.scheduler = scheduler
+        self.now = now
+        self.permissionPollingInterval = permissionPollingInterval
+        session = DeviceSessionManager(
+            transport: transport,
+            openMode: settings.hidOpenMode,
+            blinkTiming: settings.ledSettings.blinkTimingReport,
+            ledState: .allOff,
+            now: now
+        )
+        macroRunner = MacroRunner(
+            synthesizer: synthesizer,
+            scheduler: scheduler,
+            zeroDelayRepeatInterval: zeroDelayRepeatInterval
+        )
+        ticker = ContinuousAxisTicker(
+            synthesizer: synthesizer,
+            scheduler: scheduler,
+            configuration: tickerConfiguration,
+            now: now
+        )
+        let resolution = profileResolver.resolve(collection: collection, activeBundleID: nil)
+        resolutionReason = resolution.reason
+        engine = MappingEngine(
+            profile: resolution.profile,
+            globalTuning: settings.globalTuning,
+            ledSettings: settings.ledSettings,
+            recButtonMode: settings.recButtonMode
+        )
+        lastNotified = .initial
+        wireCallbacks()
+        snapshot = makeSnapshot()
+        lastNotified = snapshot
+    }
+
+    /// The production runtime: the live HID transport, `CGEventSynthesizer`, the shared workspace, and the
+    /// real permission checks.
+    public convenience init(collection: ProfileCollection) {
+        self.init(
+            collection: collection,
+            transport: LiveHIDDeviceTransport(),
+            synthesizer: CGEventSynthesizer(),
+            frontmostAppMonitor: FrontmostAppMonitor(),
+            permissionsMonitor: PermissionsMonitor()
+        )
+    }
+
+    // MARK: Lifecycle
+
+    /// Starts monitoring the frontmost app and permissions, resolves the profile, and connects to the
+    /// controller. No-op while running.
+    public func start() {
+        guard !isRunning else { return }
+        batch {
+            isRunning = true
+            isSuspendedForSleep = false
+            isAccessibilityBlocked = false
+            frontmostAppMonitor.start()
+            frontmostApp = frontmostAppMonitor.frontmostApp
+            reResolveProfile()
+            if let permissionPollingInterval {
+                permissionsMonitor.startPolling(interval: permissionPollingInterval)
+            } else {
+                permissionsMonitor.refresh()
+            }
+            synthesizer.refreshAccessibilityStatus()
+            guard isRunning else { return }
+            session.start()
+        }
+    }
+
+    /// Releases everything, stops every monitor, turns the LEDs off (per
+    /// `LEDSettings.turnOffLEDsOnQuitOrSleep`), closes the controller, and publishes the final snapshot.
+    /// Idempotent.
+    public func stop() {
+        guard isRunning else { return }
+        batch {
+            isRunning = false
+            frontmostAppMonitor.stop()
+            permissionsMonitor.stopPolling()
+            lastReport = nil
+            runBoundary { $0.reset() }
+            session.stop(turnOffLEDs: collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep)
+            isSuspendedForSleep = false
+            isAccessibilityBlocked = false
+        }
+    }
+
+    // MARK: Pause
+
+    /// Pauses (a safety boundary; LEDs off) or resumes mapping. Controls held across a resume stay inert
+    /// until released.
+    public func setPaused(_ paused: Bool) {
+        guard paused != engine.isPaused else { return }
+        batch {
+            if paused {
+                runBoundary { $0.setPaused(true) }
+            } else {
+                apply(engine.setPaused(false))
+            }
+        }
+    }
+
+    /// Flips `isPaused`.
+    public func togglePaused() {
+        setPaused(!engine.isPaused)
+    }
+
+    // MARK: Profiles and settings
+
+    /// Pins a profile (turning automatic switching off) or clears the pin with `nil`. A pin to an unknown
+    /// profile is refused. Returns whether the pin was accepted.
+    @discardableResult
+    public func setManualProfilePin(_ profileID: UUID?) -> Bool {
+        if let profileID, collection.profile(withID: profileID) == nil { return false }
+        batch {
+            manualPinnedProfileID = profileID
+            reResolveProfile()
+        }
+        return true
+    }
+
+    /// Replaces the profile list (for example after an edit). A different resolved profile, or an edited
+    /// version of the active one, is a safety boundary. A pin to a removed profile is cleared.
+    public func updateProfiles(_ profiles: [Profile]) {
+        batch {
+            collection.profiles = profiles
+            if let pinned = manualPinnedProfileID, collection.profile(withID: pinned) == nil {
+                manualPinnedProfileID = nil
+            }
+            reResolveProfile()
+        }
+    }
+
+    /// Applies new global settings live: LED policy and blink timing, `recButtonMode` (a boundary when it
+    /// changes), `globalTuning`, `defaultProfileID`, `ignoreSelfAppForAutoSwitch` (a boundary when the
+    /// resolved profile changes), and `hidOpenMode` (reopens the controller).
+    public func updateSettings(_ newSettings: AppSettings) {
+        batch {
+            let old = collection.settings
+            collection.settings = newSettings
+            if newSettings.ledSettings != old.ledSettings {
+                session.setBlinkTiming(newSettings.ledSettings.blinkTimingReport)
+                apply(engine.setLEDSettings(newSettings.ledSettings))
+            }
+            if newSettings.recButtonMode != old.recButtonMode {
+                runBoundary { $0.setRecButtonMode(newSettings.recButtonMode) }
+            }
+            reResolveProfile()
+            if newSettings.hidOpenMode != old.hidOpenMode {
+                session.setOpenMode(newSettings.hidOpenMode)
+            }
+        }
+    }
+
+    // MARK: Device and permissions
+
+    /// Retries opening the controller after a failure.
+    public func retryDeviceConnect() {
+        batch { session.retryConnect() }
+    }
+
+    /// Re-checks both permissions without prompting.
+    @discardableResult
+    public func refreshPermissions() -> PermissionsSnapshot {
+        var result = PermissionsSnapshot.unknown
+        batch {
+            synthesizer.refreshAccessibilityStatus()
+            result = permissionsMonitor.refresh()
+        }
+        return result
+    }
+
+    /// Requests Input Monitoring (may show the macOS prompt). Call only from an explicit user action.
+    @discardableResult
+    public func requestInputMonitoring() -> PermissionsSnapshot {
+        var result = PermissionsSnapshot.unknown
+        batch { result = permissionsMonitor.requestInputMonitoring() }
+        return result
+    }
+
+    /// Requests Accessibility (may show the macOS prompt). Call only from an explicit user action.
+    @discardableResult
+    public func requestAccessibility() -> PermissionsSnapshot {
+        var result = PermissionsSnapshot.unknown
+        batch {
+            result = permissionsMonitor.requestAccessibility()
+            synthesizer.refreshAccessibilityStatus()
+        }
+        return result
+    }
+
+    /// Opens System Settings > Privacy & Security > Input Monitoring.
+    @discardableResult
+    public func openInputMonitoringSettings() -> Bool {
+        permissionsMonitor.openInputMonitoringSettings()
+    }
+
+    /// Opens System Settings > Privacy & Security > Accessibility.
+    @discardableResult
+    public func openAccessibilitySettings() -> Bool {
+        permissionsMonitor.openAccessibilitySettings()
+    }
+
+    // MARK: - Wiring
+
+    private func wireCallbacks() {
+        session.onStateChange = { [weak self] _ in
+            self?.batch {}
+        }
+        session.onWarning = { [weak self] _ in
+            self?.batch {}
+        }
+        session.onInitialReport = { [weak self] report, instant in
+            self?.handleInitialReport(report, at: instant)
+        }
+        session.onInputReport = { [weak self] report, instant in
+            self?.handleInputReport(report, at: instant)
+        }
+        session.onDisconnected = { [weak self] _, _ in
+            self?.handleDisconnected()
+        }
+        macroRunner.onActiveButtonsChange = { [weak self] buttons in
+            self?.handleActiveMacroButtons(buttons)
+        }
+        ticker.onAccessibilityNotTrusted = { [weak self] in
+            self?.handleAccessibilityNotTrusted()
+        }
+        frontmostAppMonitor.onFrontmostAppChange = { [weak self] app in
+            self?.handleFrontmostApp(app)
+        }
+        frontmostAppMonitor.onWillSleep = { [weak self] in
+            self?.handleWillSleep()
+        }
+        frontmostAppMonitor.onDidWake = { [weak self] in
+            self?.handleDidWake()
+        }
+        permissionsMonitor.onChange = { [weak self] permissions in
+            self?.handlePermissions(permissions)
+        }
+    }
+
+    // MARK: - Event handlers
+
+    private func handleInitialReport(_ report: InputReport, at instant: ContinuousClock.Instant) {
+        guard isRunning, !isSuspendedForSleep else { return }
+        batch {
+            lastReport = report
+            // Blink timing first, so mapped blinking LEDs never start with a stale cadence. The session's
+            // own post-sync writes are then skipped as duplicates.
+            session.setBlinkTiming(collection.settings.ledSettings.blinkTimingReport)
+            runBoundary { $0.synchronize(with: report, at: instant) }
+        }
+    }
+
+    private func handleInputReport(_ report: InputReport, at instant: ContinuousClock.Instant) {
+        guard isRunning, !isSuspendedForSleep else { return }
+        batch {
+            lastReport = report
+            apply(engine.process(report: report, at: instant))
+        }
+    }
+
+    private func handleDisconnected() {
+        batch {
+            lastReport = nil
+            // During `stop()` the boundary already ran.
+            guard isRunning else { return }
+            runBoundary { $0.reset() }
+        }
+    }
+
+    private func handleActiveMacroButtons(_ buttons: Set<MappableButton>) {
+        batch {
+            engine.activeMacroButtons = buttons
+            session.setLEDState(engine.leds)
+        }
+    }
+
+    private func handleFrontmostApp(_ app: ActiveApplicationInfo?) {
+        batch {
+            frontmostApp = app
+            reResolveProfile()
+        }
+    }
+
+    private func handleWillSleep() {
+        guard isRunning, !isSuspendedForSleep else { return }
+        batch {
+            lastReport = nil
+            runBoundary { $0.reset() }
+            isSuspendedForSleep = true
+            session.prepareForSleep(turnOffLEDs: collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep)
+        }
+    }
+
+    private func handleDidWake() {
+        guard isRunning else { return }
+        batch {
+            isSuspendedForSleep = false
+            synthesizer.refreshAccessibilityStatus()
+            permissionsMonitor.refresh()
+            guard isRunning else { return }
+            // Re-reads the controller state (`onInitialReport` -> `synchronize`) and re-applies blink timing
+            // and LEDs, or reconnects.
+            session.handleWake()
+        }
+    }
+
+    private func handlePermissions(_ permissions: PermissionsSnapshot) {
+        batch {
+            let previous = lastPermissions
+            lastPermissions = permissions
+            synthesizer.refreshAccessibilityStatus()
+            switch permissions.accessibility {
+            case .notTrusted:
+                handleAccessibilityNotTrusted()
+            case .trusted:
+                if isAccessibilityBlocked {
+                    isAccessibilityBlocked = false
+                    syncTicker()
+                }
+            case .unknown:
+                break
+            }
+            if isRunning, previous.inputMonitoring != .granted, permissions.inputMonitoring == .granted,
+               case .error = session.state {
+                session.retryConnect()
+            }
+        }
+    }
+
+    /// Runs the safety cleanup once per revocation: macros, ticker, holds, and `releaseAll()`. Holds are
+    /// released through a boundary sync with the current controller state, so controls still held stay
+    /// inert until they are released.
+    private func handleAccessibilityNotTrusted() {
+        guard !isAccessibilityBlocked else { return }
+        isAccessibilityBlocked = true
+        batch {
+            let report = session.state.isConnected ? lastReport : nil
+            let instant = now()
+            runBoundary { engine in
+                if let report {
+                    engine.synchronize(with: report, at: instant)
+                } else {
+                    engine.reset()
+                }
+            }
+        }
+    }
+
+    // MARK: - Profile resolution
+
+    private func reResolveProfile() {
+        let resolution = profileResolver.resolve(
+            collection: collection,
+            activeBundleID: frontmostApp?.bundleIdentifier,
+            manualProfileID: manualPinnedProfileID,
+            previousProfileID: engine.profile?.id
+        )
+        resolutionReason = resolution.reason
+        let globalTuning = collection.settings.globalTuning
+        let instant = now()
+        if resolution.profile != engine.profile {
+            runBoundary { $0.setProfile(resolution.profile, globalTuning: globalTuning, at: instant) }
+        } else if globalTuning != engine.globalTuning {
+            // Tuning only: holds survive; the new thresholds and debounce apply immediately.
+            apply(engine.setGlobalTuning(globalTuning, at: instant))
+        }
+    }
+
+    // MARK: - Output pipeline
+
+    /// Runs one safety boundary: cancels the deadline timer and the ticker, lets the engine emit its exact
+    /// releases, then makes sure macros are cancelled and `releaseAll()` runs even when the engine emitted no
+    /// `cancelAllMacros` (while paused, or when nothing changed).
+    private func runBoundary(_ body: (inout MappingEngine) -> EngineOutput) {
+        boundaryEpoch &+= 1
+        cancelDeadline()
+        ticker.stop()
+        apply(body(&engine), isBoundary: true)
+    }
+
+    /// Performs an engine output in order, then syncs the ticker, LEDs, and deadline timer.
+    private func apply(_ output: EngineOutput, isBoundary: Bool = false) {
+        let epoch = boundaryEpoch
+        for action in output.actions {
+            perform(action)
+            // A nested safety boundary (Accessibility revocation) already synced everything.
+            guard epoch == boundaryEpoch else { return }
+        }
+        if isBoundary, !output.actions.contains(.cancelAllMacros) {
+            // The engine omits `cancelAllMacros` while paused; nothing can be re-engaged then, so the safety
+            // net runs after the exact releases.
+            macroRunner.cancelAll()
+            synthesizer.releaseAll()
+            guard epoch == boundaryEpoch else { return }
+        }
+        if output.actions.contains(.cancelAllMacros) {
+            // A boundary inside `process(report:at:)` (physical switch move): restart continuous output
+            // from the new layer with clean remainders.
+            ticker.stop()
+        }
+        syncTicker()
+        session.setLEDState(engine.leds)
+        armDeadline()
+    }
+
+    private func perform(_ event: EngineEvent) {
+        let outcome: SynthesisOutcome?
+        switch event {
+        case let .keyDown(combo):
+            outcome = synthesizer.keyDown(combo)
+        case let .keyUp(combo):
+            synthesizer.keyUp(combo)
+            outcome = nil
+        case let .keyTap(combo):
+            outcome = synthesizer.keyTap(combo)
+        case let .mouseDown(button):
+            outcome = synthesizer.mouseDown(button)
+        case let .mouseUp(button):
+            synthesizer.mouseUp(button)
+            outcome = nil
+        case let .mouseClick(button, clickCount):
+            outcome = synthesizer.mouseClick(button, clickCount: clickCount)
+        case let .scrollStep(deltaX, deltaY):
+            outcome = synthesizer.scroll(deltaX: deltaX, deltaY: deltaY, unit: .line)
+        case let .macroTrigger(macro, source):
+            let result = macroRunner.trigger(macro, source: Self.macroSource(for: source))
+            outcome = result == .accessibilityNotTrusted ? .accessibilityNotTrusted : nil
+        case let .macroRelease(source):
+            macroRunner.release(source: Self.macroSource(for: source))
+            outcome = nil
+        case .cancelAllMacros:
+            // Emitted last in every engine boundary block, after the exact hold releases.
+            macroRunner.cancelAll()
+            synthesizer.releaseAll()
+            outcome = nil
+        }
+        guard let outcome else { return }
+        if outcome == .accessibilityNotTrusted {
+            handleAccessibilityNotTrusted()
+        } else if outcome.didPost, isAccessibilityBlocked {
+            // Access came back (a later event went through).
+            isAccessibilityBlocked = false
+        }
+    }
+
+    private static func macroSource(for source: EngineControlSource) -> MacroSource {
+        switch source {
+        case let .button(button): .button(button)
+        case let .axisDirection(direction): .control(direction.rawValue)
+        }
+    }
+
+    private func syncTicker() {
+        if isRunning, !isSuspendedForSleep, !isAccessibilityBlocked {
+            ticker.update(engine.continuousAxes)
+        } else {
+            ticker.stop()
+        }
+    }
+
+    // MARK: - Deadline timer
+
+    private func armDeadline() {
+        cancelDeadline()
+        guard isRunning, !isSuspendedForSleep, let deadline = engine.nextDeadline else { return }
+        let generation = deadlineGeneration
+        let delay = max(deadline - now(), .zero)
+        deadlineWork = scheduler.schedule(after: delay) { [weak self] in
+            guard let self, self.deadlineGeneration == generation else { return }
+            self.deadlineWork = nil
+            self.batch { self.apply(self.engine.advance(to: self.now())) }
+        }
+    }
+
+    private func cancelDeadline() {
+        deadlineGeneration &+= 1
+        deadlineWork?.cancel()
+        deadlineWork = nil
+    }
+
+    /// `true` while the deadline timer is armed.
+    var isDeadlineArmed: Bool { deadlineWork != nil }
+
+    // MARK: - Snapshot
+
+    /// Runs `body`, then publishes once the outermost batch ends.
+    private func batch(_ body: () -> Void) {
+        batchDepth += 1
+        body()
+        batchDepth -= 1
+        if batchDepth == 0 {
+            publish()
+        }
+    }
+
+    private func publish() {
+        snapshot = makeSnapshot()
+        guard !isNotifying else { return }
+        isNotifying = true
+        defer { isNotifying = false }
+        // An observer may change the coordinator; keep notifying until the state is stable.
+        while snapshot != lastNotified {
+            let current = snapshot
+            lastNotified = current
+            onSnapshotChange?(current)
+        }
+    }
+
+    private func makeSnapshot() -> RuntimeSnapshot {
+        let report = (isRunning && !isSuspendedForSleep) ? lastReport : nil
+        let transportError: DeviceSessionError? = if case let .error(error) = session.state { error } else { nil }
+        return RuntimeSnapshot(
+            isRunning: isRunning,
+            connectionState: session.state,
+            openMode: session.openMode,
+            isSuspendedForSleep: isSuspendedForSleep,
+            isPaused: engine.isPaused,
+            rawPuck: report.map { RawPuckValues(x: Int($0.x), y: Int($0.y), rz: Int($0.rz)) } ?? .zero,
+            conditionedPuck: report == nil ? .zero : ConditionedPuckValues(
+                x: engine.conditionedAxisValue(for: .x),
+                y: engine.conditionedAxisValue(for: .y),
+                rz: engine.conditionedAxisValue(for: .rz)
+            ),
+            pressedButtons: Set(engine.pressedButtons),
+            engagedDirections: Set(engine.engagedDirections),
+            continuousAxes: engine.continuousAxes,
+            profileSwitchPosition: engine.profileSwitchPosition,
+            shiftMask: engine.shiftMask,
+            activeLayer: engine.activeLayer,
+            activeProfile: engine.profile,
+            profileResolutionReason: resolutionReason,
+            manualPinnedProfileID: manualPinnedProfileID,
+            frontmostApp: frontmostApp,
+            activeMacroButtons: macroRunner.activeButtons,
+            desiredLEDs: session.desiredLEDState,
+            appliedLEDs: session.lastWrittenLEDState,
+            desiredBlinkTiming: session.blinkTiming,
+            appliedBlinkTiming: session.lastWrittenBlinkTiming,
+            permissions: permissionsMonitor.snapshot,
+            accessibilitySynthesisStatus: synthesizer.accessibilityStatus,
+            lastWarning: session.lastWarning,
+            lastTransportError: transportError
+        )
+    }
+}
