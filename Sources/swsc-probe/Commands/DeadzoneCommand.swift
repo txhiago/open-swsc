@@ -21,7 +21,8 @@ enum DeadzoneCommand {
         Console.out("Do not touch the puck. Sampling for \(Console.fixed(options.seconds, decimals: 1)) s (Ctrl-C to stop early)...")
 
         // Seed with the current state: the device may only send reports when something changes.
-        switch session.connection.getReport(kind: .input, reportID: HardwareConstants.inputReportID, length: HardwareConstants.inputReportLength) {
+        let seedLength = max(HardwareConstants.inputReportLength, session.connection.info.maxInputReportSize ?? 0)
+        switch session.connection.getReport(kind: .input, reportID: HardwareConstants.inputReportID, length: seedLength) {
         case let .success(bytes):
             if let report = try? InputReport(bytes: bytes) {
                 collector.addSeed(report)
@@ -56,10 +57,12 @@ enum DeadzoneCommand {
             Console.out("Interrupted; showing the samples collected so far.")
         }
 
-        Console.out("Samples: \(collector.analyzer.sampleCount) (\(collector.callbackCount) from input reports, "
-            + "\(collector.seedCount) from GetReport, \(collector.errorCount) undecodable).")
+        let sampler = collector.sampler
+        Console.out("Samples: \(sampler.analyzer.sampleCount) (\(sampler.inputReportCount) from input reports, "
+            + "\(sampler.seedCount) from GetReport). Ignored: \(sampler.undecodableCount) undecodable, "
+            + "\(sampler.transportErrorCount) failed callbacks.")
 
-        guard let summary = collector.analyzer.summary() else {
+        guard let summary = sampler.analyzer.summary() else {
             Console.out("No samples were collected, so no deadzone can be suggested.")
             Console.out("Check the Input Monitoring permission (swsc-probe info), or try again with --seize.")
             return removed ? .unavailable : .noData
@@ -102,12 +105,10 @@ enum DeadzoneCommand {
     }
 }
 
+/// Prints samples as they arrive; `DeadzoneSampler` holds the testable logic.
 @MainActor
 final class DeadzoneCollector {
-    private(set) var analyzer = DeadzoneAnalyzer()
-    private(set) var callbackCount = 0
-    private(set) var seedCount = 0
-    private(set) var errorCount = 0
+    private(set) var sampler = DeadzoneSampler()
     private let includeRaw: Bool
 
     init(includeRaw: Bool) {
@@ -115,22 +116,23 @@ final class DeadzoneCollector {
     }
 
     func addSeed(_ report: InputReport) {
-        seedCount += 1
-        analyzer.add(report)
+        sampler.addSeed(report)
     }
 
     func handle(_ event: InputReportEvent) {
-        switch event.report {
-        case let .success(report):
-            callbackCount += 1
-            analyzer.add(report)
+        switch sampler.add(event) {
+        case let .report(report):
             if includeRaw {
                 Console.out(report.summary(includeRaw: true))
             }
-        case let .failure(error):
-            errorCount += 1
+        case let .undecodable(error):
             if includeRaw {
                 Console.out("undecodable report: \(error) raw: \(HexFormatting.string(event.rawBytes))")
+            }
+        case let .transportError(code):
+            // Not sampled: the buffer of a failed callback is empty or stale.
+            if includeRaw {
+                Console.out("report callback failed: \(code) (buffer ignored)")
             }
         }
     }

@@ -269,17 +269,39 @@ public struct InputReportEvent: Sendable {
     public let receivedAt: ContinuousClock.Instant
     /// The `IOReturn` passed to the report callback.
     public let result: IOReturnCode
-    /// The decoded report, or the decoding error.
-    public let report: Result<InputReport, ReportError>
+    /// What this event carries. Events whose callback `result` is not `kIOReturnSuccess` are
+    /// never decoded: IOKit may hand over an empty buffer or the stale bytes of the previous
+    /// report (for example with `kIOReturnAborted` on teardown or `kIOReturnOverrun`).
+    public let outcome: Outcome
+
+    /// Classification of a single input report callback.
+    public enum Outcome: Equatable, Sendable {
+        /// The callback succeeded and the bytes decoded into a report.
+        case report(InputReport)
+        /// The callback succeeded but the bytes are not a valid Input Report ID 1.
+        case undecodable(ReportError)
+        /// The callback reported a failure status; the buffer must not be used.
+        case transportError(IOReturnCode)
+    }
 
     public init(rawBytes: [UInt8], receivedAt: ContinuousClock.Instant, result: IOReturnCode) {
         self.rawBytes = rawBytes
         self.receivedAt = receivedAt
         self.result = result
-        do {
-            report = .success(try InputReport(bytes: rawBytes))
-        } catch {
-            report = .failure(error)
+        if !result.isSuccess {
+            outcome = .transportError(result)
+        } else {
+            do {
+                outcome = .report(try InputReport(bytes: rawBytes))
+            } catch {
+                outcome = .undecodable(error)
+            }
         }
+    }
+
+    /// The decoded report, or `nil` for undecodable reports and failed callbacks.
+    public var report: InputReport? {
+        if case let .report(report) = outcome { return report }
+        return nil
     }
 }
