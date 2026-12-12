@@ -1240,6 +1240,107 @@ struct RuntimeCoordinatorLEDTests {
         #expect(harness.synthesizer.fake.tracker.isIdle)
         #expect(!harness.coordinator.macroRunner.isRunning)
     }
+
+    @Test("startBlinkTest blinks all 7 LEDs with firmware-valid value 2, supports restart, and restores engine LEDs")
+    func blinkTestLifecycle() {
+        let harness = Harness()
+        // Ignored before start().
+        #expect(!harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        #expect(!harness.snapshot.isBlinkTestActive)
+
+        harness.start()
+        let normalLEDs = harness.engine.leds
+        // Zero/negative duration is refused.
+        #expect(!harness.coordinator.startBlinkTest(duration: .zero))
+        #expect(!harness.coordinator.startBlinkTest(duration: .milliseconds(-50)))
+        #expect(!harness.snapshot.isBlinkTestActive)
+
+        #expect(harness.coordinator.startBlinkTest(duration: .milliseconds(3_000)))
+        #expect(harness.coordinator.isBlinkTestActive)
+        #expect(harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == RuntimeCoordinator.blinkTestLEDState)
+        #expect(RuntimeFixtures.modes(harness.snapshot.appliedLEDs) == Array(repeating: .fastBlink, count: 7))
+        #expect(!(harness.snapshot.appliedLEDs?.containsFirmwareRejectedValue ?? true))
+
+        // Adjusting blink timing while testing writes Feature Report ID 2 without dropping the blink test.
+        var updated = harness.coordinator.settings
+        updated.ledSettings.blinkOnMilliseconds = 150
+        updated.ledSettings.blinkOffMilliseconds = 600
+        let writesBefore = harness.connection.setReports.count
+        harness.coordinator.updateSettings(updated)
+        #expect(Array(harness.connection.setReports.dropFirst(writesBefore)) == [updated.ledSettings.blinkTimingReport.bytes])
+        #expect(harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == RuntimeCoordinator.blinkTestLEDState)
+
+        // Restarting extends the deadline cleanly; old timer is ignored.
+        harness.advance(2_000)
+        #expect(harness.snapshot.isBlinkTestActive)
+        #expect(harness.coordinator.startBlinkTest(duration: .milliseconds(3_000)))
+        harness.advance(2_000)
+        #expect(harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == RuntimeCoordinator.blinkTestLEDState)
+
+        // Expiring restores the normal engine LEDs and leaves no timer pending.
+        harness.advance(1_000)
+        #expect(!harness.coordinator.isBlinkTestActive)
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == normalLEDs)
+        #expect(harness.connection.ledWrites.last == normalLEDs.bytes)
+        #expect(harness.scheduler.pendingCount == 0)
+    }
+
+    @Test("stopBlinkTest, pause, unplug, sleep, and stop() cancel an active blink test cleanly")
+    func blinkTestCancellation() {
+        var settings = AppSettings()
+        settings.ledSettings.turnOffLEDsOnQuitOrSleep = true
+        let harness = Harness(settings: settings)
+        harness.start()
+        let normalLEDs = harness.engine.leds
+
+        // Manual stop restores engine LEDs.
+        #expect(harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.coordinator.stopBlinkTest()
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == normalLEDs)
+        #expect(harness.scheduler.pendingCount == 0)
+
+        // Pause cancels the blink test and turns LEDs off; cannot start while paused.
+        #expect(harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.coordinator.setPaused(true)
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == .allOff)
+        #expect(!harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.coordinator.setPaused(false)
+
+        // Unplug cancels the blink test; cannot start while disconnected.
+        #expect(harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.transport.remove(RuntimeFixtures.device.token)
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(harness.scheduler.pendingCount == 0)
+        #expect(!harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.transport.attach(RuntimeFixtures.device)
+        #expect(harness.snapshot.appliedLEDs == normalLEDs)
+
+        // Sleep with turnOffLEDsOnQuitOrSleep writes only allOff (no base-layer flash) and wake restores normal LEDs.
+        #expect(harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        var writes = harness.connection.ledWrites.count
+        harness.postSleep()
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(Array(harness.connection.ledWrites.dropFirst(writes)) == [LEDStateReport.allOff.bytes])
+        #expect(!harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        harness.postWake()
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(harness.snapshot.appliedLEDs == normalLEDs)
+
+        // stop() with turnOffLEDsOnQuitOrSleep writes only allOff and leaves no pending timer.
+        #expect(harness.coordinator.startBlinkTest(duration: .seconds(3)))
+        writes = harness.connection.ledWrites.count
+        let connection = harness.connection
+        harness.coordinator.stop()
+        #expect(!harness.snapshot.isBlinkTestActive)
+        #expect(Array(connection.ledWrites.dropFirst(writes)) == [LEDStateReport.allOff.bytes])
+        #expect(harness.scheduler.pendingCount == 0)
+    }
 }
 
 // MARK: - Captured frames, switch boundaries, and lifetime

@@ -80,6 +80,9 @@ public final class RuntimeCoordinator {
 
     private var deadlineWork: (any MacroScheduledWork)?
     private var deadlineGeneration = 0
+    private var blinkTestWork: (any MacroScheduledWork)?
+    private var blinkTestGeneration = 0
+    private var isBlinkTestRunning = false
     /// Bumped by every safety boundary, so an output whose dispatch triggered a nested boundary stops.
     private var boundaryEpoch = 0
 
@@ -193,6 +196,7 @@ public final class RuntimeCoordinator {
             // Before connecting, so a denied Accessibility already blocks the initial sync.
             reconcileAccessibility()
             guard isRunning else { return }
+            cancelBlinkTestTimer()
             // The desired LEDs may be stale after `stop()`; they also apply when the first GetReport fails.
             session.setLEDState(engine.leds)
             session.start()
@@ -206,6 +210,7 @@ public final class RuntimeCoordinator {
         guard isRunning else { return }
         batch {
             isRunning = false
+            cancelBlinkTestTimer()
             frontmostAppMonitor.stop()
             permissionsMonitor.stopPolling()
             lastReport = nil
@@ -231,6 +236,7 @@ public final class RuntimeCoordinator {
         guard paused != engine.isPaused else { return }
         batch {
             if paused {
+                cancelBlinkTestTimer()
                 runBoundary { $0.setPaused(true) }
             } else {
                 apply(engine.setPaused(false))
@@ -295,6 +301,54 @@ public final class RuntimeCoordinator {
     /// Retries opening the controller after a failure.
     public func retryDeviceConnect() {
         batch { session.retryConnect() }
+    }
+
+    /// All seven hardware LEDs (`Button 1...6` amber and `REC` red) set to firmware-valid `fastBlink` (`2`).
+    static let blinkTestLEDState: LEDStateReport = LEDPolicyEvaluator.report(
+        from: Array(repeating: .fastBlink, count: HardwareConstants.ledSlotCount)
+    )
+
+    /// `true` while a temporary hardware LED blink test is active.
+    public var isBlinkTestActive: Bool { isBlinkTestRunning }
+
+    /// Temporarily blinks every hardware LED (`Button 1...6` amber and `REC` red) using the current
+    /// `LEDSettings` blink cadence, then restores the normal LED state after `duration`.
+    ///
+    /// Calling again while active restarts the timer. Returns `false` (no-op) when stopped, sleeping,
+    /// paused, disconnected, or `duration <= .zero`.
+    @discardableResult
+    public func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
+        guard isRunning, !isSuspendedForSleep, !engine.isPaused, session.state.isConnected, duration > .zero else {
+            return false
+        }
+        batch {
+            cancelBlinkTestTimer()
+            isBlinkTestRunning = true
+            session.setBlinkTiming(collection.settings.ledSettings.blinkTimingReport)
+            session.setLEDState(Self.blinkTestLEDState)
+            let generation = blinkTestGeneration
+            let work = scheduler.schedule(after: duration) { [weak self] in
+                guard let self, self.blinkTestGeneration == generation else { return }
+                self.blinkTestWork = nil
+                self.isBlinkTestRunning = false
+                self.batch {
+                    self.syncDesiredLEDState()
+                }
+            }
+            if isBlinkTestRunning {
+                blinkTestWork = work
+            }
+        }
+        return true
+    }
+
+    /// Ends an active hardware blink test early and restores the normal LED state. No-op when idle.
+    public func stopBlinkTest() {
+        guard isBlinkTestRunning else { return }
+        batch {
+            cancelBlinkTestTimer()
+            syncDesiredLEDState()
+        }
     }
 
     /// Re-checks both permissions without prompting.
@@ -401,6 +455,7 @@ public final class RuntimeCoordinator {
     private func handleDisconnected() {
         batch {
             lastReport = nil
+            cancelBlinkTestTimer()
             // During `stop()` the boundary already ran.
             guard isRunning else { return }
             runBoundary { $0.reset() }
@@ -415,7 +470,7 @@ public final class RuntimeCoordinator {
                 // ticker now, not at the next permission poll.
                 handleAccessibilityNotTrusted()
             }
-            session.setLEDState(engine.leds)
+            syncDesiredLEDState()
         }
     }
 
@@ -430,6 +485,7 @@ public final class RuntimeCoordinator {
         guard isRunning, !isSuspendedForSleep else { return }
         batch {
             lastReport = nil
+            cancelBlinkTestTimer()
             if collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep {
                 // LEDs off and writes deferred first, so the boundary's LED update writes nothing until wake.
                 session.prepareForSleep(turnOffLEDs: true)
@@ -585,7 +641,7 @@ public final class RuntimeCoordinator {
             ticker.stop()
         }
         syncTicker()
-        session.setLEDState(engine.leds)
+        syncDesiredLEDState()
         armDeadline()
     }
 
@@ -668,6 +724,17 @@ public final class RuntimeCoordinator {
     /// `true` while the deadline timer is armed.
     var isDeadlineArmed: Bool { deadlineWork != nil }
 
+    private func syncDesiredLEDState() {
+        session.setLEDState(isBlinkTestRunning ? Self.blinkTestLEDState : engine.leds)
+    }
+
+    private func cancelBlinkTestTimer() {
+        blinkTestGeneration &+= 1
+        blinkTestWork?.cancel()
+        blinkTestWork = nil
+        isBlinkTestRunning = false
+    }
+
     // MARK: - Snapshot
 
     /// Runs `body`, then publishes once the outermost batch ends.
@@ -732,6 +799,7 @@ public final class RuntimeCoordinator {
             appliedLEDs: session.lastWrittenLEDState,
             desiredBlinkTiming: session.blinkTiming,
             appliedBlinkTiming: session.lastWrittenBlinkTiming,
+            isBlinkTestActive: isBlinkTestRunning,
             permissions: permissionsMonitor.snapshot,
             accessibilitySynthesisStatus: synthesizer.accessibilityStatus,
             lastWarning: session.lastWarning,
