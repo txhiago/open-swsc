@@ -115,7 +115,29 @@ private enum RecFixtures {
         id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C2")!,
         name: "Other",
         associatedBundleIDs: ["com.example.other"],
-        layers: [p1s0: Layer(buttons: [.button1: ButtonBinding(action: .keyTap(KeyCombo(keyCode: 2)))])]
+        layers: [p1s0: Layer(buttons: [.button3: ButtonBinding(action: .keyTap(KeyCombo(keyCode: 2)))])]
+    )
+
+    static let continuousDragProfile = Profile(
+        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C3")!,
+        name: "Canvas Drag",
+        layers: [
+            p1s0: Layer(
+                buttons: [
+                    .button1: ButtonBinding(label: "Hold A", action: .keyHold(KeyCombo(keyCode: 0))),
+                    .rec: ButtonBinding(label: "Custom REC", action: .keyTap(KeyCombo(keyCode: 15))),
+                ],
+                axesOverride: AxisConfig(
+                    xy: .continuousMouse(
+                        speed: 1.0,
+                        invertX: false,
+                        invertY: false,
+                        curve: .linear,
+                        holdMouseButton: .middle
+                    )
+                )
+            ),
+        ]
     )
 
     static func frame(
@@ -320,6 +342,7 @@ struct RuntimeCoordinatorRecordingTests {
         private var inputMonitoringValue: InputMonitoringAccess = .granted
         private var accessibilityTrustedValue = true
         private var callMark = 0
+        private var transitionMark = 0
 
         init(settings: AppSettings = .default, profiles: [Profile] = [RecFixtures.profile, RecFixtures.otherProfile]) {
             var inputMonitoringBox: InputMonitoringAccess = .granted
@@ -363,8 +386,17 @@ struct RuntimeCoordinatorRecordingTests {
             Array(synthesizer.calls[callMark...])
         }
 
+        var newNonReleaseCalls: [FakeEventSynthesizer.Call] {
+            newCalls.filter { $0 != .releaseAll }
+        }
+
+        var newTransitions: [OutputTransition] {
+            Array(synthesizer.transitions[transitionMark...])
+        }
+
         func mark() {
             callMark = synthesizer.calls.count
+            transitionMark = synthesizer.transitions.count
         }
 
         func updatePermissions(inputMonitoring: InputMonitoringAccess, accessibility: Bool) {
@@ -569,5 +601,168 @@ struct RuntimeCoordinatorRecordingTests {
         #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(
             reason: .permissionsMissing(missingInputMonitoring: true, missingAccessibility: false)
         ))
+    }
+
+    @Test("Safety boundaries during recording with deflected continuous-drag puck emit zero phantom clicks or LED flashes")
+    func boundaryOrderingWithDeflectedContinuousDragPuck() {
+        func beginRecordingWithDeflectedPuck(settings: AppSettings = .default) -> Harness {
+            let harness = Harness(
+                settings: settings,
+                profiles: [RecFixtures.continuousDragProfile, RecFixtures.otherProfile]
+            )
+            harness.startAndConnect()
+            // Deflect puck past deadzone first so continuous middle-mouse drag engages, then enter recording.
+            harness.send([], x: 300)
+            #expect(harness.newCalls.contains(.mouseDown(.middle)))
+            harness.send([.rec], x: 300)
+            harness.send([], x: 300)
+            harness.send([.button2], x: 300)
+            harness.send([], x: 300)
+            #expect(harness.recorder.isRecording)
+            #expect(harness.synthesizer.tracker.isIdle)
+            harness.mark()
+            return harness
+        }
+
+        // 1a. stop() with turnOffLEDsOnQuitOrSleep = true -> single allOff LED write, zero clicks, .stopped notice.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+            let writesBefore = harness.transport.lastConnection!.setReports.count
+
+            harness.coordinator.stop()
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .stopped))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            #expect(writes == [LEDStateReport.allOff.bytes])
+        }
+
+        // 1b. stop() with turnOffLEDsOnQuitOrSleep = false -> zero clicks, .stopped notice.
+        do {
+            var settings = AppSettings.default
+            settings.ledSettings.turnOffLEDsOnQuitOrSleep = false
+            let harness = beginRecordingWithDeflectedPuck(settings: settings)
+
+            harness.coordinator.stop()
+            #expect(!harness.recorder.isRecording)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .stopped))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+        }
+
+        // 2. setPaused(true) -> zero clicks AND single allOff USB write (no intermediate normal-LED flash).
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+            let writesBefore = harness.transport.lastConnection!.setReports.count
+
+            harness.coordinator.setPaused(true)
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .paused))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            #expect(writes == [LEDStateReport.allOff.bytes])
+        }
+
+        // 3a. willSleepNotification (turnOffLEDsOnQuitOrSleep = true) -> zero clicks, single allOff, ticker stays stopped.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+            let writesBefore = harness.transport.lastConnection!.setReports.count
+
+            harness.workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+            harness.advance(.milliseconds(50))
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .systemSleep))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            #expect(writes == [LEDStateReport.allOff.bytes])
+        }
+
+        // 3b. willSleepNotification (turnOffLEDsOnQuitOrSleep = false) -> zero clicks, ticker stays stopped.
+        do {
+            var settings = AppSettings.default
+            settings.ledSettings.turnOffLEDsOnQuitOrSleep = false
+            let harness = beginRecordingWithDeflectedPuck(settings: settings)
+
+            harness.workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+            harness.advance(.milliseconds(50))
+            #expect(!harness.recorder.isRecording)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .systemSleep))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+        }
+
+        // 4. USB disconnect -> zero clicks, .deviceDisconnected notice.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+
+            harness.transport.remove(RecFixtures.device.token)
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .deviceDisconnected))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+        }
+
+        // 5. Profile switch to non-drag profile -> zero clicks, single LED write matching incoming profile only.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+            let writesBefore = harness.transport.lastConnection!.setReports.count
+
+            harness.workspaceCenter.post(
+                name: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                userInfo: ["app": ActiveApplicationInfo(bundleIdentifier: "com.example.other", localizedName: "Other")]
+            )
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .profileChanged))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+            let expectedIncomingLEDs = LEDPolicyEvaluator.report(
+                from: [.off, .off, .solid, .off, .off, .off, .off]
+            )
+            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            #expect(writes == [expectedIncomingLEDs.bytes])
+        }
+
+        // 6. Switching recButtonMode to .regularButton -> engages continuous drag once without press/release bounce.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+            var settings = harness.coordinator.settings
+            settings.recButtonMode = .regularButton
+
+            harness.coordinator.updateSettings(settings)
+            #expect(!harness.recorder.isRecording)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .recModeChanged))
+            #expect(harness.newNonReleaseCalls == [.mouseDown(.middle)])
+        }
+
+        // 7. Accessibility revocation during recording -> zero mouseDown/mouseUp calls, .permissionsMissing notice.
+        do {
+            let harness = beginRecordingWithDeflectedPuck()
+
+            harness.updatePermissions(inputMonitoring: .granted, accessibility: false)
+            #expect(!harness.recorder.isRecording)
+            #expect(!harness.coordinator.snapshot.macroRecording.isActive)
+            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(
+                reason: .permissionsMissing(missingInputMonitoring: false, missingAccessibility: true)
+            ))
+            #expect(harness.newNonReleaseCalls.isEmpty)
+            #expect(harness.newTransitions.isEmpty)
+            #expect(harness.synthesizer.tracker.isIdle)
+        }
     }
 }

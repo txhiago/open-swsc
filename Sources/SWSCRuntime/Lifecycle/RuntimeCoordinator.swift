@@ -230,11 +230,11 @@ public final class RuntimeCoordinator {
                 // LEDs off and the controller closed first: the boundary's LED update then only records the
                 // desired state, so the base-layer indicators never flash before going dark.
                 session.stop(turnOffLEDs: true)
-                macroRecordingCoordinator.cancel(reason: .stopped)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .stopped)
             } else {
-                macroRecordingCoordinator.cancel(reason: .stopped)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .stopped)
                 session.stop(turnOffLEDs: false)
             }
             isSuspendedForSleep = false
@@ -251,8 +251,8 @@ public final class RuntimeCoordinator {
         batch {
             if paused {
                 cancelBlinkTestTimer()
-                macroRecordingCoordinator.cancel(reason: .paused)
                 runBoundary { $0.setPaused(true) }
+                macroRecordingCoordinator.cancel(reason: .paused)
             } else {
                 apply(engine.setPaused(false))
             }
@@ -304,13 +304,15 @@ public final class RuntimeCoordinator {
             if newSettings.macroRecordingSettings != old.macroRecordingSettings {
                 macroRecordingCoordinator.updateSettings(newSettings.macroRecordingSettings)
             }
+            let recModeDisabled = newSettings.recButtonMode != old.recButtonMode
+                && newSettings.recButtonMode != .macroRecorder
             if newSettings.recButtonMode != old.recButtonMode {
-                if newSettings.recButtonMode != .macroRecorder {
-                    macroRecordingCoordinator.cancel(reason: .recModeChanged)
-                }
                 runBoundary { $0.setRecButtonMode(newSettings.recButtonMode) }
             }
-            reResolveProfile()
+            reResolveProfile(recordingCancelReason: recModeDisabled ? .recModeChanged : .profileChanged)
+            if recModeDisabled {
+                macroRecordingCoordinator.cancel(reason: .recModeChanged)
+            }
             if newSettings.hidOpenMode != old.hidOpenMode {
                 session.setOpenMode(newSettings.hidOpenMode)
             }
@@ -501,10 +503,10 @@ public final class RuntimeCoordinator {
         batch {
             lastReport = nil
             cancelBlinkTestTimer()
-            macroRecordingCoordinator.cancel(reason: .deviceDisconnected)
-            // During `stop()` the boundary already ran.
+            // During `stop()`, the boundary and recording cancellation are handled by `stop()` itself.
             guard isRunning else { return }
             runBoundary { $0.reset() }
+            macroRecordingCoordinator.cancel(reason: .deviceDisconnected)
         }
     }
 
@@ -530,19 +532,19 @@ public final class RuntimeCoordinator {
     private func handleWillSleep() {
         guard isRunning, !isSuspendedForSleep else { return }
         batch {
+            isSuspendedForSleep = true
             lastReport = nil
             cancelBlinkTestTimer()
             if collection.settings.ledSettings.turnOffLEDsOnQuitOrSleep {
                 // LEDs off and writes deferred first, so the boundary's LED update writes nothing until wake.
                 session.prepareForSleep(turnOffLEDs: true)
-                macroRecordingCoordinator.cancel(reason: .systemSleep)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .systemSleep)
             } else {
-                macroRecordingCoordinator.cancel(reason: .systemSleep)
                 runBoundary { $0.reset() }
+                macroRecordingCoordinator.cancel(reason: .systemSleep)
                 session.prepareForSleep(turnOffLEDs: false)
             }
-            isSuspendedForSleep = true
         }
     }
 
@@ -609,12 +611,6 @@ public final class RuntimeCoordinator {
         guard !isAccessibilityBlocked else { return }
         isAccessibilityBlocked = true
         batch {
-            if macroRecordingCoordinator.isActive {
-                macroRecordingCoordinator.cancel(reason: .permissionsMissing(
-                    missingInputMonitoring: permissionsMonitor.snapshot.inputMonitoring != .granted,
-                    missingAccessibility: true
-                ))
-            }
             let report = session.state.isConnected ? lastReport : nil
             let instant = now()
             runBoundary { engine in
@@ -623,6 +619,12 @@ public final class RuntimeCoordinator {
                 } else {
                     engine.reset()
                 }
+            }
+            if macroRecordingCoordinator.isActive {
+                macroRecordingCoordinator.cancel(reason: .permissionsMissing(
+                    missingInputMonitoring: permissionsMonitor.snapshot.inputMonitoring != .granted,
+                    missingAccessibility: true
+                ))
             }
         }
     }
@@ -654,7 +656,7 @@ public final class RuntimeCoordinator {
 
     // MARK: - Profile resolution
 
-    private func reResolveProfile() {
+    private func reResolveProfile(recordingCancelReason: MacroRecordingCancelReason = .profileChanged) {
         let resolution = profileResolver.resolve(
             collection: collection,
             activeBundleID: frontmostApp?.bundleIdentifier,
@@ -665,8 +667,8 @@ public final class RuntimeCoordinator {
         let globalTuning = collection.settings.globalTuning
         let instant = now()
         if resolution.profile != engine.profile {
-            macroRecordingCoordinator.cancel(reason: .profileChanged)
             runBoundary { $0.setProfile(resolution.profile, globalTuning: globalTuning, at: instant) }
+            macroRecordingCoordinator.cancel(reason: recordingCancelReason)
         } else if globalTuning != engine.globalTuning {
             // Tuning only: holds survive; the new thresholds and debounce apply immediately.
             apply(engine.setGlobalTuning(globalTuning, at: instant))

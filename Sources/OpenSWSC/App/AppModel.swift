@@ -574,10 +574,15 @@ final class AppModel {
             in: target.layer,
             of: existing
         )
-        guard persist(updated) != nil else {
-            return .failed(lastStoreError ?? "Could not save \"\(existing.name)\".")
+        do {
+            let saved = try store.saveProfile(updated)
+            lastStoreError = nil
+            upsert(saved)
+            return .saved
+        } catch {
+            // Surface commit save failures through `MacroRecordingBanner` only, avoiding a duplicate `StoreErrorBanner`.
+            return .failed("Could not save \"\(existing.name)\": \(error)")
         }
-        return .saved
     }
 
     /// Saves a profile, keeps the in-memory list sorted, and updates the runtime.
