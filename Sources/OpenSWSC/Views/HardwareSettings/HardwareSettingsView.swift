@@ -14,7 +14,7 @@ struct HardwareSettingsView: View {
         let tuning = settings.globalTuning
         Form {
             Section {
-                PlaceholderHeader(
+                HardwarePlaceholderHeader(
                     title: "Hardware",
                     note: "Tuning, debounce, and LED settings become editable with Issue #15."
                 )
@@ -64,5 +64,21 @@ struct HardwareSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// This placeholder's title and "coming with Issue #15" note. Private, so Wave 6 views stay independent.
+private struct HardwarePlaceholderHeader: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.title2.weight(.semibold))
+            Text(note)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
     }
 }

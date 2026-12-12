@@ -1,7 +1,6 @@
 // The Configuration Window: a permissions banner, a section sidebar, and the section roots.
 // Wave 6 work lives in `Views/<Area>/`; this file already wires every root view.
 
-import AppKit
 import SwiftUI
 import SWSCKit
 import SWSCRuntime
@@ -23,7 +22,9 @@ struct MainWindowView: View {
         } detail: {
             VStack(spacing: 0) {
                 if MenuBarView.needsPermissions(model.snapshot) && model.selectedSection != .permissions {
-                    PermissionsBanner { model.selectedSection = .permissions }
+                    PermissionsBanner(missing: MenuBarView.missingPermissions(model.snapshot)) {
+                        model.selectedSection = .permissions
+                    }
                 }
                 if let error = model.lastStoreError {
                     StoreErrorBanner(message: error) { model.lastStoreError = nil }
@@ -66,15 +67,29 @@ struct MainWindowView: View {
     }
 }
 
-/// A slim, non-blocking notice that a permission is missing.
+/// A slim, non-blocking notice naming the missing permission(s).
 private struct PermissionsBanner: View {
+    let missing: [MissingPermission]
     let review: () -> Void
+
+    private var message: String {
+        let needsInput = missing.contains(.inputMonitoring)
+        let needsAccessibility = missing.contains(.accessibility)
+        switch (needsInput, needsAccessibility) {
+        case (true, true):
+            return "OpenSWSC needs Input Monitoring and Accessibility to read the controller and send keys."
+        case (true, false):
+            return "OpenSWSC needs Input Monitoring to read the controller while another app is in front."
+        default:
+            return "OpenSWSC needs Accessibility to send the keys, clicks, and macros you map."
+        }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Text("OpenSWSC needs Input Monitoring and Accessibility to read the controller and send keys.")
+            Text(message)
                 .lineLimit(2)
             Spacer()
             Button("Review Permissions", action: review)

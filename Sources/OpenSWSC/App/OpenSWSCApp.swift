@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `LSUIElement` already makes the bundled app an accessory; this also covers `swift run OpenSWSC`.
-        if !ActivationPolicy.hasVisibleRegularWindow(excluding: nil) {
+        if !ActivationPolicy.hasActiveRegularWindow() {
             NSApp.setActivationPolicy(.accessory)
         }
         windowCloseObserver = NotificationCenter.default.addObserver(
@@ -71,8 +71,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// Switches between `.accessory` (Menu Bar only) and `.regular` (Dock icon, Cmd-Tab, main menu).
 @MainActor
 enum ActivationPolicy {
+    /// Bumped by every `enterRegular()`, so a pending close check from before a reopen is discarded.
+    private static var policyGeneration = 0
+
     /// Shows the app in the Dock and brings it to the front (the Configuration Window is opening).
     static func enterRegular() {
+        policyGeneration &+= 1
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
@@ -85,24 +89,30 @@ enum ActivationPolicy {
               let closing = NSApp.windows.first(where: { ObjectIdentifier($0) == closingWindowID }),
               isRegularWindow(closing)
         else { return }
-        // Checked on the next run loop turn, after AppKit has finished closing the window.
+        let generation = policyGeneration
+        // Checked on the next run loop turn, after AppKit has finished closing the window. The closing
+        // window is not excluded by identity: SwiftUI's single-instance `Window` reuses the same `NSWindow`
+        // when it reopens, so the generation check is what discards a close that a reopen overtook.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                guard !hasVisibleRegularWindow(excluding: closingWindowID) else { return }
+                guard generation == policyGeneration, !hasActiveRegularWindow() else { return }
                 NSApp.setActivationPolicy(.accessory)
             }
         }
     }
 
-    /// `true` while a titled window that can become main (not the Menu Bar extra or a panel) is visible.
-    static func hasVisibleRegularWindow(excluding excludedID: ObjectIdentifier?) -> Bool {
+    /// `true` while a regular window (titled, can become main, not a panel or sheet) is visible or in the Dock.
+    static func hasActiveRegularWindow() -> Bool {
         NSApp.windows.contains { window in
-            ObjectIdentifier(window) != excludedID && window.isVisible && isRegularWindow(window)
+            (window.isVisible || window.isMiniaturized) && isRegularWindow(window)
         }
     }
 
     private static func isRegularWindow(_ window: NSWindow) -> Bool {
-        window.styleMask.contains(.titled) && window.canBecomeMain && !(window is NSPanel)
+        window.styleMask.contains(.titled)
+            && window.canBecomeMain
+            && !(window is NSPanel)
+            && window.sheetParent == nil
     }
 }
 

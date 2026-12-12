@@ -13,10 +13,13 @@ struct MenuBarView: View {
         let snapshot = model.snapshot
 
         Section {
-            Text(AppModel.describe(snapshot.connectionState))
             if case let .error(error) = snapshot.connectionState {
-                Text(error.guidance)
+                // Menu items do not wrap, so the full message and guidance live in the Hardware section.
+                Text(Self.shortTitle(of: error))
+                Button("Details in Configuration…") { open(.hardware) }
                 Button("Retry Connection") { model.retryDeviceConnect() }
+            } else {
+                Text(AppModel.describe(snapshot.connectionState))
             }
             Text("Profile: \(snapshot.activeProfile?.name ?? "None") (\(AppModel.describe(snapshot.profileResolutionReason)))")
             Text("Switch: \(snapshot.profileSwitchPosition.rawValue) · Layer: \(AppModel.describe(snapshot.shiftMask))")
@@ -75,7 +78,29 @@ struct MenuBarView: View {
     }
 
     static func needsPermissions(_ snapshot: RuntimeSnapshot) -> Bool {
-        (snapshot.permissions != .unknown && !snapshot.permissions.allGranted) || snapshot.isAccessibilityBlocked
+        !missingPermissions(snapshot).isEmpty
+    }
+
+    /// The permissions known to be missing; empty until the first permission check.
+    static func missingPermissions(_ snapshot: RuntimeSnapshot) -> [MissingPermission] {
+        let checked = snapshot.permissions != .unknown
+        var missing: [MissingPermission] = []
+        if checked && snapshot.permissions.inputMonitoring != .granted {
+            missing.append(.inputMonitoring)
+        }
+        if (checked && snapshot.permissions.accessibility != .trusted) || snapshot.isAccessibilityBlocked {
+            missing.append(.accessibility)
+        }
+        return missing
+    }
+
+    /// A short, menu-width summary of a connection error.
+    static func shortTitle(of error: DeviceSessionError) -> String {
+        switch error {
+        case .monitoringFailed: return "Can't watch for the controller"
+        case .openFailed: return "Can't open the controller"
+        case .inputReportsFailed: return "Can't read the controller"
+        }
     }
 
     static func names(of buttons: Set<MappableButton>) -> String {
@@ -84,4 +109,10 @@ struct MenuBarView: View {
             .map(\.physicalButton.displayName)
             .joined(separator: ", ")
     }
+}
+
+/// A macOS permission OpenSWSC needs.
+enum MissingPermission: Hashable {
+    case inputMonitoring
+    case accessibility
 }

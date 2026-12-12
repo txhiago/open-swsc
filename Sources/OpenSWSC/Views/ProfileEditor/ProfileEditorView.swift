@@ -11,7 +11,7 @@ struct ProfileEditorView: View {
     var body: some View {
         Form {
             Section {
-                PlaceholderHeader(
+                EditorPlaceholderHeader(
                     title: "Profile",
                     note: "Editing bindings, macros, and profiles arrives with Issue #14."
                 )
@@ -76,5 +76,21 @@ struct ProfileEditorView: View {
 
     static func title(of profile: Profile, settings: AppSettings) -> String {
         settings.defaultProfileID == profile.id ? "\(profile.name) (default)" : profile.name
+    }
+}
+
+/// This placeholder's title and "coming with Issue #14" note. Private, so Wave 6 views stay independent.
+private struct EditorPlaceholderHeader: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.title2.weight(.semibold))
+            Text(note)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
     }
 }

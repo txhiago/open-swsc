@@ -14,7 +14,7 @@ struct DeviceVisualizerView: View {
         let snapshot = model.snapshot
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PlaceholderHeader(
+                VisualizerPlaceholderHeader(
                     title: "Controller",
                     note: "The interactive controller visualizer arrives with Issue #13."
                 )
@@ -89,8 +89,8 @@ private struct ControlTile: View {
     }
 }
 
-/// The title and "coming in Wave 6" note shared by the placeholder roots.
-struct PlaceholderHeader: View {
+/// This placeholder's title and "coming with Issue #13" note. Private, so Wave 6 views stay independent.
+private struct VisualizerPlaceholderHeader: View {
     let title: String
     let note: String
 

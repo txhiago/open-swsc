@@ -144,7 +144,7 @@ struct PermissionCard: View {
                 }
                 HStack {
                     if status != .granted {
-                        Button("Request Access", action: request)
+                        Button("Grant Access", action: request)
                             .buttonStyle(.borderedProminent)
                     }
                     Button("Open System Settings", action: openSettings)

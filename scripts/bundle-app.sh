@@ -16,12 +16,13 @@ Builds the OpenSWSC executable with SwiftPM, assembles <output>/OpenSWSC.app, an
 Options:
   --debug           Build the debug configuration (default).
   --release         Build the release configuration.
-  --output <dir>    Directory that receives OpenSWSC.app (default: .build).
+  --output <dir>    Directory that receives OpenSWSC.app, relative to the current directory
+                    (default: .build in the repository root).
   -h, --help        Show this help.
 
 Environment:
   SWSC_CONFIGURATION       debug or release (overridden by --debug / --release; default: debug).
-  SWSC_OUTPUT_DIR          Output directory (overridden by --output; default: .build).
+  SWSC_OUTPUT_DIR          Output directory, like --output (overridden by --output).
   SWSC_BUNDLE_ID           CFBundleIdentifier (default: io.github.txhiago.open-swsc).
   SWSC_CODESIGN_IDENTITY   codesign identity (default: "-", ad-hoc). Use a local self-signed
                            Keychain certificate or a Developer ID identity so macOS keeps the
@@ -38,9 +39,11 @@ fail() {
 }
 
 configuration="${SWSC_CONFIGURATION:-debug}"
-output_dir="${SWSC_OUTPUT_DIR:-.build}"
-bundle_id="${SWSC_BUNDLE_ID:-$DEFAULT_BUNDLE_ID}"
-identity="${SWSC_CODESIGN_IDENTITY:--}"
+# Empty means "not given": the default .build lives under the repository root.
+output_dir="${SWSC_OUTPUT_DIR:-}"
+# Unset uses the default; an explicit empty value is rejected below.
+bundle_id="${SWSC_BUNDLE_ID-$DEFAULT_BUNDLE_ID}"
+identity="${SWSC_CODESIGN_IDENTITY--}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -71,8 +74,14 @@ esac
 [[ -n "$bundle_id" ]] || fail "SWSC_BUNDLE_ID must not be empty."
 [[ -n "$identity" ]] || fail "SWSC_CODESIGN_IDENTITY must not be empty (use '-' for ad-hoc signing)."
 
+# An explicit relative output directory is relative to where the script was called from.
+if [[ -n "$output_dir" && "$output_dir" != /* ]]; then
+    output_dir="$PWD/$output_dir"
+fi
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
+output_dir="${output_dir:-$repo_root/.build}"
 
 info_plist="Packaging/$PRODUCT/Info.plist"
 app_icon="Packaging/$PRODUCT/AppIcon.icns"
