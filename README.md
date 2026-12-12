@@ -43,6 +43,7 @@ The tests use [Swift Testing](https://developer.apple.com/documentation/testing)
 # Input Monitoring status, device metadata, and the result of opening the device
 swift run swsc-probe info
 swift run swsc-probe info --seize
+swift run swsc-probe info --read-features         # also read Feature Reports ID 1 (LEDs) and ID 2 (blink timing)
 
 # Stream decoded input reports (X, Y, Rz, buttons 1-12, profile switch)
 swift run swsc-probe monitor                      # one line per change, Ctrl-C to stop

@@ -6,6 +6,8 @@ import SWSCKit
 struct SWSCProbe {
     @MainActor
     static func main() {
+        // Report a closed output pipe as EPIPE (handled by `Console`) instead of terminating.
+        signal(SIGPIPE, SIG_IGN)
         let arguments = Array(CommandLine.arguments.dropFirst())
         let command: ProbeCommand
         do {

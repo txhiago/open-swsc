@@ -36,9 +36,9 @@ final class InterruptMonitor {
         for signalNumber in [SIGINT, SIGTERM] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
-            source.setEventHandler {
+            source.setEventHandler { [weak self] in
                 MainActor.assumeIsolated {
-                    self.isInterrupted = true
+                    self?.isInterrupted = true
                 }
             }
             source.resume()
@@ -65,9 +65,9 @@ final class StdinLineReader {
     func start() {
         guard source == nil else { return }
         let source = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
-        source.setEventHandler {
+        source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
-                self.readAvailableInput()
+                self?.readAvailableInput()
             }
         }
         source.resume()
@@ -89,6 +89,11 @@ final class StdinLineReader {
     private func readAvailableInput() {
         var buffer = [UInt8](repeating: 0, count: 256)
         let count = buffer.withUnsafeMutableBytes { read(STDIN_FILENO, $0.baseAddress, $0.count) }
+        if count < 0, errno == EINTR || errno == EAGAIN {
+            // Interrupted by a signal (e.g. SIGWINCH on terminal resize) or no data yet:
+            // not end of input; the read source fires again when data is available.
+            return
+        }
         guard count > 0 else {
             reachedEndOfInput = true
             stop()
