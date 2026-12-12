@@ -24,10 +24,19 @@ struct ProfileEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.profiles.isEmpty {
-                EmptyProfilesView(model: model, requestNew: requestNewProfile)
+                EmptyProfilesView(
+                    model: model,
+                    requestNew: requestNewProfile,
+                    requestNewFromTemplate: createProfile(from:)
+                )
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ProfileBar(model: model, requestNew: requestNewProfile) { profilePendingDeletion = $0 }
+                    ProfileBar(
+                        model: model,
+                        requestNew: requestNewProfile,
+                        requestNewFromTemplate: createProfile(from:),
+                        requestDelete: { profilePendingDeletion = $0 }
+                    )
                     Picker("Editor", selection: $tab) {
                         ForEach(EditorTab.allCases) { tab in
                             Text(tab.title).tag(tab)
@@ -125,6 +134,12 @@ struct ProfileEditorView: View {
         let name = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         if model.createProfile(name: name) != nil {
+            tab = .bindings
+        }
+    }
+
+    private func createProfile(from template: BuiltInProfileTemplate) {
+        if model.createProfile(from: template) != nil {
             tab = .bindings
         }
     }

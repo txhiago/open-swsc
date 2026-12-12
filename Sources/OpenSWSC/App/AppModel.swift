@@ -60,9 +60,10 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
 /// place that writes profiles and settings.
 ///
 /// **Startup.** `init` loads settings and profiles from the store (invalid profile files are skipped and
-/// listed in `storeWarnings`). When no valid profile exists, an empty `"Default"` profile is created and
-/// saved, so the editor always has something to edit and the runtime has a profile to resolve. `start()`
-/// then starts the runtime.
+/// listed in `storeWarnings`). When no valid profile exists, a curated starter profile
+/// (`BuiltInProfiles.firstLaunchDefaultProfile()`) is created and saved non-destructively, so the editor
+/// always has something useful to edit and the runtime has a profile to resolve. `start()` then starts the
+/// runtime.
 ///
 /// **Writes.** Every mutation validates and saves through `ProfileStore` first; only a successful save
 /// updates `profiles` / `settings` and the running coordinator. A failure leaves the state unchanged,
@@ -100,6 +101,10 @@ final class AppModel {
     var lastStoreError: String?
     /// Non-fatal problems found while loading (for example a profile file that could not be read).
     private(set) var storeWarnings: [String] = []
+    /// Current Launch at Login registration state (`SMAppService.mainApp` via `LoginItemManager`).
+    private(set) var loginItemStatus: LoginItemStatus
+    /// The last Launch at Login registration/unregistration failure, if any.
+    private(set) var loginItemError: String?
 
     // MARK: Derived state
 
@@ -125,16 +130,22 @@ final class AppModel {
 
     @ObservationIgnored private let store: ProfileStore
     @ObservationIgnored private let coordinator: RuntimeCoordinator
+    @ObservationIgnored private let loginItemManager: any LoginItemManaging
     @ObservationIgnored private var isShutDown = false
 
     /// - Parameters:
     ///   - store: Profile and settings persistence (defaults to `~/Library/Application Support/open-swsc/`).
     ///   - makeCoordinator: Builds the runtime for the loaded collection (defaults to the live runtime).
+    ///   - loginItemManager: Wraps `SMAppService.mainApp` for Launch at Login (injectable for offline tests).
     init(
         store: ProfileStore = ProfileStore(),
-        makeCoordinator: (ProfileCollection) -> RuntimeCoordinator = { RuntimeCoordinator(collection: $0) }
+        makeCoordinator: (ProfileCollection) -> RuntimeCoordinator = { RuntimeCoordinator(collection: $0) },
+        loginItemManager: any LoginItemManaging = LoginItemManager()
     ) {
         self.store = store
+        self.loginItemManager = loginItemManager
+        self.loginItemStatus = loginItemManager.status
+        self.loginItemError = loginItemManager.lastError?.description
         var warnings: [String] = []
         var errors: [String] = []
 
@@ -155,13 +166,13 @@ final class AppModel {
         }
 
         if profiles.isEmpty {
-            let seed = Profile(name: Self.seedProfileName)
+            let seed = BuiltInProfiles.firstLaunchDefaultProfile()
             do {
                 profiles = [try store.saveProfile(seed)]
             } catch {
                 // Still usable in memory; the first successful save persists it.
                 profiles = [seed.normalized()]
-                errors.append("The \"\(Self.seedProfileName)\" profile could not be saved: \(error)")
+                errors.append("The \"\(seed.name)\" starter profile could not be saved: \(error)")
             }
         }
 
@@ -179,10 +190,11 @@ final class AppModel {
         coordinator.onSnapshotChange = { [weak self] snapshot in
             self?.apply(snapshot)
         }
+        loginItemManager.onChange = { [weak self] status in
+            self?.loginItemStatus = status
+            self?.loginItemError = self?.loginItemManager.lastError?.description
+        }
     }
-
-    /// The name of the profile created when the store has none.
-    static let seedProfileName = "Default"
 
     // MARK: Lifecycle
 
@@ -225,6 +237,15 @@ final class AppModel {
     @discardableResult
     func createProfile(name: String) -> Profile? {
         guard let saved = persist(Profile(name: name)) else { return nil }
+        selectedProfileID = saved.id
+        return saved
+    }
+
+    /// Instantiates, saves, and selects a curated built-in starter profile with a unique name.
+    @discardableResult
+    func createProfile(from template: BuiltInProfileTemplate) -> Profile? {
+        let name = BuiltInProfiles.uniqueName(base: template.displayName, existingNames: profiles.map(\.name))
+        guard let saved = persist(template.makeProfile(name: name)) else { return nil }
         selectedProfileID = saved.id
         return saved
     }
@@ -387,6 +408,36 @@ final class AppModel {
         coordinator.openAccessibilitySettings()
     }
 
+    // MARK: Launch at Login
+
+    /// Re-reads the current `SMAppService.mainApp` status without mutating system registration.
+    func refreshLoginItemStatus() {
+        guard !isShutDown else { return }
+        loginItemStatus = loginItemManager.refresh()
+        loginItemError = loginItemManager.lastError?.description
+    }
+
+    /// Registers or unregisters OpenSWSC as a macOS login item and persists `settings.launchAtLogin`.
+    @discardableResult
+    func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+        let succeeded = loginItemManager.setEnabled(enabled)
+        loginItemStatus = loginItemManager.status
+        loginItemError = loginItemManager.lastError?.description
+        guard succeeded else { return false }
+        if settings.launchAtLogin != enabled {
+            var updated = settings
+            updated.launchAtLogin = enabled
+            _ = updateSettings(updated)
+        }
+        return true
+    }
+
+    /// Opens System Settings > General > Login Items.
+    @discardableResult
+    func openLoginItemsSettings() -> Bool {
+        loginItemManager.openLoginItemsSettings()
+    }
+
     // MARK: Diagnostics
 
     /// A plain-text report for bug reports (no profile contents).
@@ -404,6 +455,7 @@ final class AppModel {
             "Input Monitoring: \(snapshot.permissions.inputMonitoring.rawValue), "
                 + "Accessibility: \(snapshot.permissions.accessibility.rawValue) "
                 + "(synthesis: \(snapshot.accessibilitySynthesisStatus.rawValue))",
+            "Launch at Login: \(loginItemStatus.rawValue)",
             "Profile: \(snapshot.activeProfile?.name ?? "none") (\(Self.describe(snapshot.profileResolutionReason))), "
                 + "\(profiles.count) profile(s)",
             "Switch: \(snapshot.profileSwitchPosition.rawValue), layer: \(snapshot.activeLayer), "
