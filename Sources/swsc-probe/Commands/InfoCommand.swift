@@ -67,12 +67,12 @@ enum InfoCommand {
 
     private static func decode(_ bytes: [UInt8], reportID: UInt8) -> String? {
         if reportID == HardwareConstants.ledStateReportID, let report = try? LEDStateReport(bytes: bytes) {
-            return "slot values (0-5 green, 6 REC): " + report.slotValues.map(String.init).joined(separator: " ")
+            return report.slotValuesDescription
         }
         if reportID == HardwareConstants.blinkTimingReportID,
             let report = try? BlinkTimingReport(bytes: bytes, allowZero: true)
         {
-            return "on time \(report.onTime), off time \(report.offTime) (device units)"
+            return report.timingDescription + " at ~13.6 ms per device unit"
         }
         return nil
     }

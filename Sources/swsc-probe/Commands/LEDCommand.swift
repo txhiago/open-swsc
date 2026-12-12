@@ -30,8 +30,10 @@ enum LEDCommand {
             }
         case let .raw(low, high):
             let bytes = [HardwareConstants.ledStateReportID, low, high]
+            let decoded = LEDStateReport(payload: UInt16(low) | UInt16(high) << 8)
+            warnIfRejected(decoded)
             let code = session.sendFeature(bytes, label: "raw")
-            printSlots(LEDStateReport(payload: UInt16(low) | UInt16(high) << 8))
+            printSlots(decoded)
             if high & 0xC0 != 0 {
                 Console.out("  note: padding bits 14-15 are set in this raw payload.")
             }
@@ -66,7 +68,7 @@ enum LEDCommand {
                 return .usage
             }
             Console.out("")
-            Console.out("Slot \(slot) (\(slotName(slot))): note which physical LED lights up.")
+            Console.out("Slot \(slot) (\(slotName(slot))): check that this LED lights up.")
             let code = send(report, session: session, label: "slot \(slot) = \(value)")
             if !code.isSuccess {
                 worstCode = code
@@ -101,17 +103,24 @@ enum LEDCommand {
 
     @discardableResult
     private static func send(_ report: LEDStateReport, session: DeviceSession, label: String) -> IOReturnCode {
+        warnIfRejected(report)
         let code = session.sendFeature(report.bytes, label: label)
         printSlots(report)
         return code
     }
 
     private static func printSlots(_ report: LEDStateReport) {
-        Console.out("  slot values (0-5 green, 6 REC): " + report.slotValues.map(String.init).joined(separator: " "))
+        Console.out("  " + report.slotValuesDescription)
+    }
+
+    private static func warnIfRejected(_ report: LEDStateReport) {
+        if report.containsFirmwareRejectedValue {
+            Console.out("note: value 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
+        }
     }
 
     private static func slotName(_ slot: Int) -> String {
-        slot == HardwareConstants.recLEDSlot ? "red REC LED per descriptor" : "green LED per descriptor"
+        slot == HardwareConstants.recLEDSlot ? "red REC LED" : "amber LED of button \(slot + 1)"
     }
 
     private static func describe(_ target: LEDSlotTarget) -> String {

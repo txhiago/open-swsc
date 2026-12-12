@@ -56,8 +56,13 @@ public enum ProbeHelp {
         USAGE: swsc-probe monitor [--seize] [--raw] [--all | --buttons-only] [--duration <seconds>]
 
         Prints decoded Input Reports: X, Y, Rz, pressed buttons (1-12) with the button mask, and the
-        profile switch (1-3). By default a line is printed whenever any decoded control changes.
+        profile switch. By default a line is printed whenever any decoded control changes.
         Press Ctrl-C to stop.
+
+        Verified layout: X left -/right +, Y forward -/back +, Rz counter-clockwise -/clockwise +
+        (each -512..511). Buttons 1-6 = action buttons, 7 = Zoom +, 8 = Zoom -, 9-11 = Shift 1-3,
+        12 = REC. The profile value is the raw wire value, which is inverted: raw 3/2/1 = switch
+        position 1/2/3 (shown as "(switch N)").
 
         OPTIONS:
           --seize                Open with kIOHIDOptionsTypeSeizeDevice instead of kIOHIDOptionsTypeNone.
@@ -95,17 +100,17 @@ public enum ProbeHelp {
                swsc-probe led [--seize] --walk [--value <1|2|3>] [--delay <seconds>]
 
         Sends Feature Report ID 1 ([0x01, low, high]): 7 LED slots of 2 bits each. Slots 0-5 are the
-        green button LEDs and slot 6 ('rec') is the red REC LED. The descriptor declares Off/On/Fast Blink
-        as 0/1/2, but the real wire values (0/1/2 vs 1/2/3) and the slot-to-button order are still being
-        verified, so every raw value 0-3 is accepted. The bytes sent and the IOReturn are always printed.
+        amber LEDs of buttons 1-6 and slot 6 ('rec') is the red REC LED. Verified values: 0 = off,
+        1 = on, 2 = fast blink. Value 3 is still accepted for experiments, but the firmware rejects it
+        with a USB STALL (kUSBHostReturnPipeStalled, 0xe0005000) and keeps the previous LED state.
+        The bytes sent and the IOReturn are always printed.
 
         One report carries all 7 slots: --slot sets the other slots to 0.
 
         OPTIONS:
           --off                 Set every slot to 0.
           --slot <target>       Slot 0..6, 'rec' (slot 6), or 'all'. Requires --value.
-          --value <0..3>        Raw slot value for --slot; with --walk, 1..3 (default 2, which lights the
-                                LED under both candidate encodings).
+          --value <0..3>        Raw slot value for --slot; with --walk, 1..3 (default 2 = fast blink).
           --slots <list>        Exactly 7 comma-separated raw values, slot 0 first (e.g. 1,0,0,0,0,0,2).
           --raw <hex1> <hex2>   Send the two payload bytes as-is (e.g. --raw 0x15 0x00).
           --walk                Light slots 0..6 one at a time. Press Enter to advance, or use --delay.
@@ -119,15 +124,17 @@ public enum ProbeHelp {
         USAGE: swsc-probe blink --on <1..255> --off <1..255> [--led <0..6|rec|all>] [--mode <0..3>]
                                 [--allow-zero] [--seize]
 
-        Sends Feature Report ID 2 ([0x02, on, off]) to set the hardware blink cadence. The real duration
-        of one unit is still being verified; time it with a stopwatch. With --led, also sends Feature
-        Report ID 1 so the chosen LED(s) start blinking immediately (other slots are set to 0).
+        Sends Feature Report ID 2 ([0x02, on, off]) to set the hardware blink cadence. One device unit
+        lasts about 13.6 ms (measured), so 1..255 spans ~13.6 ms to ~3.47 s per phase. With --led, also
+        sends Feature Report ID 1 so the chosen LED(s) start blinking immediately (other slots are set
+        to 0).
 
         OPTIONS:
-          --on <1..255>    Fast Blink On Time, in device units.
-          --off <1..255>   Fast Blink Off Time, in device units.
+          --on <1..255>    Fast Blink On Time, in device units (~13.6 ms each).
+          --off <1..255>   Fast Blink Off Time, in device units (~13.6 ms each).
           --led <target>   Slot 0..6, 'rec' (slot 6), or 'all' to put into blink mode.
-          --mode <0..3>    Raw LED value used with --led (default 2, Fast Blink per the descriptor).
+          --mode <0..3>    Raw LED value used with --led (default 2 = fast blink; 1 = on, 0 = off,
+                           3 = rejected by the firmware with a USB STALL).
           --allow-zero     Allow 0 for --on/--off (HID Null State; for experiments only).
           --seize          Open with kIOHIDOptionsTypeSeizeDevice instead of kIOHIDOptionsTypeNone.
           -h, --help       Show this help.

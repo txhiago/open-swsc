@@ -3,13 +3,14 @@
 /// Wire layout: `[0x01, low, high]`, where the 16-bit little-endian payload packs
 /// 7 slots of 2 bits each (see `docs/mssc-hardware-reference.md`, Section 4.2):
 ///
-/// - Slots `0...5` (bits `0...11`): green button LEDs.
+/// - Slots `0...5` (bits `0...11`): the LEDs of Buttons `1...6`, in order (amber on the device,
+///   although the descriptor declares `Indicator Green`).
 /// - Slot `6` (bits `12...13`): red `REC` LED.
 /// - Bits `14...15`: padding, always encoded as zero and ignored when decoding.
 ///
-/// Slot values are kept raw (`0...3`). The descriptor declares Off/On/Fast Blink with
-/// logical range `0...2`; whether the device expects `0/1/2` or `1/2/3` on the wire,
-/// and which physical LED each slot drives, is still pending empirical verification.
+/// Verified wire values: `0` = off, `1` = on, `2` = fast blink. Slot values are kept raw
+/// (`0...3`) so experiments remain possible, but the firmware rejects `3` with a USB STALL
+/// (`kUSBHostReturnPipeStalled`) and keeps the previous LED state.
 public struct LEDStateReport: Equatable, Sendable {
     /// Raw 2-bit value of each slot, indexed `0..<HardwareConstants.ledSlotCount`.
     public private(set) var slotValues: [UInt8]
@@ -81,6 +82,17 @@ public struct LEDStateReport: Equatable, Sendable {
         slotValues.enumerated().reduce(UInt16(0)) { partial, element in
             partial | (UInt16(element.element & 0x3) << UInt16(element.offset * 2))
         }
+    }
+
+    /// `true` when any slot holds a value the firmware rejects (`3`, outside
+    /// `HardwareConstants.ledFirmwareValueRange`).
+    public var containsFirmwareRejectedValue: Bool {
+        slotValues.contains { !HardwareConstants.ledFirmwareValueRange.contains($0) }
+    }
+
+    /// Human-readable slot values, e.g. `slot values (0-5 buttons 1-6, 6 REC): 1 0 0 0 0 0 2`.
+    public var slotValuesDescription: String {
+        "slot values (0-5 buttons 1-6, 6 REC): " + slotValues.map(String.init).joined(separator: " ")
     }
 
     /// The 3-byte Feature Report buffer: `[0x01, low, high]`.

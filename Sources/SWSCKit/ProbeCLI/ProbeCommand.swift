@@ -112,8 +112,7 @@ public enum LEDAction: Equatable, Sendable {
 }
 
 public struct LEDOptions: Equatable, Sendable {
-    /// Default `--walk` value. `2` lights the LED under both candidate encodings
-    /// (`0/1/2` -> blink, `1/2/3` -> on), so every slot is visibly identifiable.
+    /// Default `--walk` value: `2` (fast blink, verified on hardware) makes every slot easy to spot.
     public static let defaultWalkValue: UInt8 = 2
 
     public var openMode: HIDOpenMode
@@ -126,7 +125,7 @@ public struct LEDOptions: Equatable, Sendable {
 }
 
 public struct BlinkOptions: Equatable, Sendable {
-    /// Default `--mode` value: `2` is "Fast Blink" under the descriptor's `0...2` logical range.
+    /// Default `--mode` value: `2` is "Fast Blink" (verified on hardware).
     public static let defaultMode: UInt8 = 2
 
     public var onTime: UInt8
