@@ -140,6 +140,9 @@ final class FakeHIDConnection: HIDDeviceConnectionProtocol {
     var setReportCodes: [UInt8: IOReturnCode] = [:]
     /// Thrown by `startInputReports` while set.
     var startInputReportsError: HIDTransportError?
+    /// Runs inside a successful `startInputReports`, after the handler is registered, to
+    /// simulate callbacks that IOKit delivers before `startInputReports` returns.
+    var duringStartInputReports: (@MainActor (FakeHIDConnection) -> Void)?
 
     private(set) var calls: [Call] = []
     private(set) var isOpen = true
@@ -191,6 +194,7 @@ final class FakeHIDConnection: HIDDeviceConnectionProtocol {
         if let startInputReportsError { throw startInputReportsError }
         inputHandler = handler
         isReceivingInput = true
+        duringStartInputReports?(self)
     }
 
     func stopInputReports() {

@@ -40,25 +40,54 @@ extension DiscoveredHIDDevice {
 /// each device individually (shared or seize) and reports the exact `IOReturn`.
 ///
 /// Devices that are already connected when `start()` succeeds are reported through the attach
-/// handler too, as soon as the main run loop runs.
+/// handler too, either while `start()` runs or as soon as the main run loop runs.
+///
+/// ## Lifecycle
+///
+/// Every `start()` creates a fresh `IOHIDManager`; `stop()` closes it and drops it, so a closed
+/// manager is never reopened. Internally the monitor moves through
+/// `stopped -> starting -> running -> stopped`:
+///
+/// - Attach and removal events are delivered while `starting` and `running`, so callbacks that
+///   IOKit delivers synchronously from `IOHIDManagerScheduleWithRunLoop` or `IOHIDManagerOpen`
+///   are not lost.
+/// - A re-entrant `stop()` (for example from the attach handler) while `starting` only moves to
+///   `stoppingDuringStart`: no further events are delivered, and the teardown runs once
+///   `IOHIDManagerOpen` has returned, so `IOHIDManagerClose` never runs while
+///   `IOHIDManagerOpen` is still on the stack.
 ///
 /// ## Threading and memory safety
 ///
 /// - The class is `@MainActor` and the manager is scheduled on `CFRunLoopGetMain()`, so the
 ///   plain global C callbacks below run on the main thread and enter the main actor through
 ///   `MainActor.assumeIsolated`.
-/// - While running, the monitor keeps itself alive through a retained `Unmanaged` context
-///   pointer. `stop()` unregisters both callbacks with that **same** pointer (never `nil`),
-///   unschedules the manager, closes it, and only then releases the reference.
+/// - While starting or running, the monitor keeps itself alive through a retained `Unmanaged`
+///   context pointer. The teardown unregisters both callbacks with that **same** pointer (never
+///   `nil`), unschedules the manager, closes it when it was opened, and only then releases the
+///   reference (exactly once per `start()`).
 /// - Always call `stop()`; otherwise the monitor is intentionally leaked while running.
 @MainActor
 public final class HIDHotPlugMonitor {
+    private enum Lifecycle {
+        case stopped
+        /// Inside `start()`, before `IOHIDManagerOpen` returned.
+        case starting
+        case running
+        /// `stop()` was called while `starting`; the teardown runs when `start()` unwinds.
+        case stoppingDuringStart
+    }
+
     public let vendorID: Int
     public let productID: Int
-    /// `true` between a successful `start()` and `stop()`.
-    public private(set) var isRunning = false
 
-    private let manager: IOHIDManager
+    /// `true` between a successful `start()` and `stop()`.
+    public var isRunning: Bool {
+        lifecycle == .running
+    }
+
+    private var lifecycle: Lifecycle = .stopped
+    /// The manager of the current `start()` session; `nil` while stopped.
+    private var manager: IOHIDManager?
     private var retainedSelf: Unmanaged<HIDHotPlugMonitor>?
     private var attachHandler: (@MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void)?
     private var removalHandler: (@MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void)?
@@ -72,23 +101,19 @@ public final class HIDHotPlugMonitor {
     ) {
         self.vendorID = vendorID
         self.productID = productID
-        manager = IOHIDManagerCreate(kCFAllocatorDefault, IOHIDManagerOptions.independentDevices.rawValue)
-        let matching: [String: Int] = [
-            kIOHIDVendorIDKey: vendorID,
-            kIOHIDProductIDKey: productID,
-        ]
-        IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
     }
 
     /// Called on the main actor for every matching device that appears (including the ones
     /// already connected when monitoring starts). Called at most once per token.
-    public func onDeviceAttached(_ handler: @escaping @MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void) {
+    /// Pass `nil` to drop the handler.
+    public func onDeviceAttached(_ handler: (@MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void)?) {
         attachHandler = handler
     }
 
     /// Called on the main actor when an attached matching device is unplugged.
     /// Called at most once per token, and only for tokens reported as attached.
-    public func onDeviceRemoved(_ handler: @escaping @MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void) {
+    /// Pass `nil` to drop the handler.
+    public func onDeviceRemoved(_ handler: (@MainActor (HIDDeviceToken, DiscoveredHIDDevice) -> Void)?) {
         removalHandler = handler
     }
 
@@ -102,54 +127,88 @@ public final class HIDHotPlugMonitor {
         attached[token]
     }
 
-    /// Registers the callbacks, schedules the manager on the main run loop, and opens it.
-    /// Does nothing when already running.
+    /// Creates a fresh manager, registers the callbacks, schedules the manager on the main run
+    /// loop, and opens it. Does nothing unless stopped (including re-entrant calls).
+    ///
+    /// When a handler calls `stop()` while `start()` runs, `start()` returns without error once
+    /// everything is torn down, and `isRunning` stays `false`.
     ///
     /// - Throws: `HIDTransportError.openFailed(mode: .shared, code:)` with the exact `IOReturn`
     ///   of `IOHIDManagerOpen`. On failure every step is undone before throwing.
     public func start() throws(HIDTransportError) {
-        guard !isRunning else { return }
+        guard lifecycle == .stopped else { return }
+
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOHIDManagerOptions.independentDevices.rawValue)
+        let matching: [String: Int] = [
+            kIOHIDVendorIDKey: vendorID,
+            kIOHIDProductIDKey: productID,
+        ]
+        IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
+        self.manager = manager
 
         let context = Unmanaged.passRetained(self)
         retainedSelf = context
+        lifecycle = .starting
         IOHIDManagerRegisterDeviceMatchingCallback(manager, hidHotPlugMatchingCallback, context.toOpaque())
         IOHIDManagerRegisterDeviceRemovalCallback(manager, hidHotPlugRemovalCallback, context.toOpaque())
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
 
         let code = IOReturnCode(rawValue: IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)))
+        // `IOHIDManagerOpen` has returned: a deferred `stop()` can now tear down safely.
+        let stopRequested = lifecycle == .stoppingDuringStart
         guard code.isSuccess else {
+            lifecycle = .stopped
             tearDown(closeManager: false)
             throw HIDTransportError.openFailed(mode: .shared, code: code)
         }
-        isRunning = true
+        if stopRequested {
+            lifecycle = .stopped
+            tearDown(closeManager: true)
+            return
+        }
+        lifecycle = .running
     }
 
     /// Unregisters both callbacks, unschedules and closes the manager, and forgets the attached
-    /// devices (without calling the removal handler). Safe to call more than once.
+    /// devices (without calling the removal handler). Safe to call more than once, and from a
+    /// handler while `start()` runs (the teardown is then deferred until `start()` unwinds).
     public func stop() {
-        guard isRunning else { return }
-        isRunning = false
-        tearDown(closeManager: true)
+        switch lifecycle {
+        case .stopped, .stoppingDuringStart:
+            return
+        case .starting:
+            lifecycle = .stoppingDuringStart
+        case .running:
+            lifecycle = .stopped
+            tearDown(closeManager: true)
+        }
     }
 
     private func tearDown(closeManager: Bool) {
-        // IOKit removes a registration only when the context matches the one it was registered
-        // with, so both calls pass the same retained pointer (never `nil`).
-        let context = retainedSelf?.toOpaque()
-        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, context)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, context)
-        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        if closeManager {
-            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        if let manager {
+            // IOKit removes a registration only when the context matches the one it was
+            // registered with, so both calls pass the same retained pointer (never `nil`).
+            let context = retainedSelf?.toOpaque()
+            IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, context)
+            IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, context)
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+            if closeManager {
+                IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            }
         }
+        manager = nil
         attached.removeAll()
         // Balance `passRetained` last: no IOKit registration refers to this object anymore.
         retainedSelf?.release()
         retainedSelf = nil
     }
 
+    private var deliversEvents: Bool {
+        lifecycle == .starting || lifecycle == .running
+    }
+
     fileprivate func deliverMatch(_ device: IOHIDDevice) {
-        guard isRunning else { return }
+        guard deliversEvents else { return }
         let token = HIDDeviceToken(device)
         guard attached[token] == nil else { return }
         let discovered = DiscoveredHIDDevice(device: device)
@@ -158,7 +217,7 @@ public final class HIDHotPlugMonitor {
     }
 
     fileprivate func deliverRemoval(_ device: IOHIDDevice) {
-        guard isRunning else { return }
+        guard deliversEvents else { return }
         let token = HIDDeviceToken(device)
         guard let discovered = attached.removeValue(forKey: token) else { return }
         removalHandler?(token, discovered)

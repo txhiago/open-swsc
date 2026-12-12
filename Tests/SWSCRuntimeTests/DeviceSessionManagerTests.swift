@@ -42,13 +42,14 @@ private struct SessionFixture {
     init(
         devices: [HIDDeviceCandidate] = [],
         openMode: HIDOpenMode = .shared,
+        blinkTiming: BlinkTimingReport = Self.blink,
         ledState: LEDStateReport = Self.ledOn
     ) {
         transport = FakeHIDTransport(devices: devices)
         manager = DeviceSessionManager(
             transport: transport,
             openMode: openMode,
-            blinkTiming: Self.blink,
+            blinkTiming: blinkTiming,
             ledState: ledState
         )
         recorder.attach(to: manager)
@@ -538,6 +539,143 @@ struct DeviceSessionGuardTests {
         #expect(fixture.manager.blinkTiming == SessionFixture.blink)
         #expect(fixture.transport.lastConnection?.blinkWrites == [SessionFixture.blink.bytes])
         #expect(fixture.recorder.warnings == [.blinkTimingRejected(zero)])
+    }
+
+    @Test("an initial blink timing with 0 falls back to the default", arguments: [(0, 10), (10, 0), (0, 0)])
+    func initialBlinkZero(onTime: UInt8, offTime: UInt8) throws {
+        let zero = try BlinkTimingReport(onTime: onTime, offTime: offTime, allowZero: true)
+        let fallback = LEDSettings.default.blinkTimingReport
+        let fixture = SessionFixture(devices: [deviceA], blinkTiming: zero)
+        #expect(fixture.manager.blinkTiming == fallback)
+
+        fixture.manager.start()
+
+        #expect(fixture.transport.lastConnection?.blinkWrites == [fallback.bytes])
+        #expect(fixture.manager.lastWrittenBlinkTiming == fallback)
+        #expect(fixture.recorder.warnings.isEmpty)
+    }
+}
+
+@Suite("DeviceSessionManager re-entrant callbacks while connecting")
+@MainActor
+struct DeviceSessionReentrancyTests {
+    @Test("stop() from onInitialReport stays stopped and skips the blink and LED sync")
+    func stopFromInitialReport() throws {
+        let fixture = SessionFixture(devices: [deviceA])
+        fixture.manager.onInitialReport = { _, _ in fixture.manager.stop(turnOffLEDs: true) }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .stopped)
+        #expect(fixture.recorder.states == [.waitingForDevice, .connected(deviceA.info), .stopped])
+        #expect(fixture.manager.connectedDevice == nil)
+        let connection = try #require(fixture.transport.lastConnection)
+        #expect(connection.calls == [
+            .onRemoval,
+            .startInputReports,
+            .getReport(kind: .input, reportID: 1, length: 7),
+            .setReport(LEDStateReport.allOff.bytes, kind: .feature),
+            .stopInputReports,
+            .close,
+        ])
+        #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .stopped)])
+    }
+
+    @Test("setOpenMode(_:) from onInitialReport reopens once and only the new connection syncs")
+    func setOpenModeFromInitialReport() throws {
+        let fixture = SessionFixture(devices: [deviceA])
+        fixture.manager.onInitialReport = { _, _ in fixture.manager.setOpenMode(.seize) }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .connected(deviceA.info))
+        #expect(fixture.manager.openMode == .seize)
+        #expect(fixture.transport.openCalls == [
+            .init(token: deviceA.token, mode: .shared), .init(token: deviceA.token, mode: .seize),
+        ])
+        #expect(fixture.recorder.states == [
+            .waitingForDevice, .connected(deviceA.info), .waitingForDevice, .connected(deviceA.info),
+        ])
+        #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .reopening)])
+        try #require(fixture.transport.connections.count == 2)
+        let first = fixture.transport.connections[0]
+        #expect(first.setReports.isEmpty)
+        #expect(first.closeCount == 1)
+        #expect(fixture.transport.connections[1].calls == expectedConnectCalls)
+    }
+
+    @Test("stop() from an Input Report delivered while starting input is not overwritten by connected")
+    func stopFromInputDuringStart() throws {
+        let fixture = SessionFixture(devices: [deviceA])
+        fixture.transport.configureConnection = { connection in
+            connection.duringStartInputReports = { $0.sendInput(HIDFakeFrames.button1Input) }
+        }
+        fixture.manager.onInputReport = { _, _ in fixture.manager.stop(turnOffLEDs: false) }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .stopped)
+        #expect(fixture.recorder.states == [.waitingForDevice, .stopped])
+        #expect(fixture.manager.connectedDevice == nil)
+        let connection = try #require(fixture.transport.lastConnection)
+        #expect(connection.getReportCount == 0)
+        #expect(connection.setReports.isEmpty)
+        #expect(connection.closeCount == 1)
+    }
+
+    @Test("an unplug delivered while starting input leaves the session waiting, not connected")
+    func removalDuringStart() throws {
+        let fixture = SessionFixture(devices: [deviceA])
+        fixture.transport.configureConnection = { connection in
+            connection.duringStartInputReports = { _ in fixture.transport.remove(deviceA.token) }
+        }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .waitingForDevice)
+        #expect(fixture.recorder.states == [.waitingForDevice])
+        #expect(fixture.manager.connectedDevice == nil)
+        #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .deviceRemoved)])
+        let connection = try #require(fixture.transport.lastConnection)
+        #expect(connection.getReportCount == 0)
+        #expect(connection.setReports.isEmpty)
+    }
+
+    @Test("an unplug while starting input falls over to another attached device")
+    func removalDuringStartFailsOver() throws {
+        let fixture = SessionFixture(devices: [deviceA, deviceB])
+        fixture.transport.configureConnection = { connection in
+            guard connection.token == deviceA.token else { return }
+            connection.duringStartInputReports = { _ in fixture.transport.remove(deviceA.token) }
+        }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .connected(deviceB.info))
+        #expect(fixture.manager.connectedDevice == deviceB)
+        #expect(fixture.recorder.states == [.waitingForDevice, .connected(deviceB.info)])
+        try #require(fixture.transport.connections.map(\.token) == [deviceA.token, deviceB.token])
+        #expect(fixture.transport.connections[0].setReports.isEmpty)
+        #expect(fixture.transport.connections[1].calls == expectedConnectCalls)
+    }
+
+    @Test("stop() from onStateChange(connected) skips the initial sync")
+    func stopFromConnectedStateChange() throws {
+        let fixture = SessionFixture(devices: [deviceA])
+        var states: [DeviceSessionState] = []
+        fixture.manager.onStateChange = { state in
+            states.append(state)
+            if state.isConnected { fixture.manager.stop(turnOffLEDs: false) }
+        }
+
+        fixture.manager.start()
+
+        #expect(fixture.manager.state == .stopped)
+        #expect(states == [.waitingForDevice, .connected(deviceA.info), .stopped])
+        let connection = try #require(fixture.transport.lastConnection)
+        #expect(connection.getReportCount == 0)
+        #expect(connection.setReports.isEmpty)
+        #expect(fixture.recorder.initialReports.isEmpty)
     }
 }
 

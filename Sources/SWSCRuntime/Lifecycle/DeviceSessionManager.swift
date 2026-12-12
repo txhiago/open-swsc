@@ -179,6 +179,9 @@ public final class DeviceSessionManager {
         case connected
         case failed
         case deviceGone
+        /// A re-entrant callback (an unplug, or `stop()` / `setOpenMode(_:)` from a handler)
+        /// already ended this connection before it was published as connected.
+        case superseded
     }
 
     private let transport: any HIDDeviceTransport
@@ -187,6 +190,8 @@ public final class DeviceSessionManager {
     private var active: ActiveConnection?
     private var nextConnectionID = 0
 
+    /// A blink timing with `0` falls back to `LEDSettings.default.blinkTimingReport`, and an LED
+    /// state with the firmware-rejected value `3` falls back to `LEDStateReport.allOff`.
     public init(
         transport: any HIDDeviceTransport,
         openMode: HIDOpenMode = .shared,
@@ -196,7 +201,8 @@ public final class DeviceSessionManager {
     ) {
         self.transport = transport
         self.openMode = openMode
-        self.blinkTiming = blinkTiming
+        // Values the firmware rejects are never stored: fall back to safe defaults.
+        self.blinkTiming = Self.isValid(blinkTiming) ? blinkTiming : LEDSettings.default.blinkTimingReport
         desiredLEDState = ledState.containsFirmwareRejectedValue ? .allOff : ledState
         self.now = now
     }
@@ -350,7 +356,14 @@ public final class DeviceSessionManager {
         }
         for candidate in candidates {
             guard canConnect else { return }
-            if connect(to: candidate) != .deviceGone { return }
+            switch connect(to: candidate) {
+            case .connected, .failed:
+                return
+            case .deviceGone, .superseded:
+                // Try the next candidate unless a callback stopped or reconnected the session
+                // (checked by `canConnect`).
+                continue
+            }
         }
     }
 
@@ -384,16 +397,20 @@ public final class DeviceSessionManager {
                 self?.handleInput(event, connectionID: id)
             }
         } catch {
+            // A re-entrant removal or stop already closed it and published the next state.
+            guard isCurrent(id) else { return .superseded }
             active = nil
             connection.close()
             setState(.error(.inputReportsFailed(code: error.code)))
             return .failed
         }
 
+        // Callbacks delivered while starting Input Reports may have ended this connection.
+        guard isCurrent(id) else { return .superseded }
         setState(.connected(connection.info))
-        if isCurrent(id) {
-            synchronizeDevice(connectionID: id)
-        }
+        // `onStateChange` may have stopped or reopened the session.
+        guard isCurrent(id) else { return .superseded }
+        synchronizeDevice(connectionID: id)
         return .connected
     }
 

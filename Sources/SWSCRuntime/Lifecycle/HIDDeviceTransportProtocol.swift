@@ -89,13 +89,23 @@ public final class LiveHIDDeviceTransport: HIDDeviceTransport {
         monitor.onDeviceRemoved { token, _ in
             onRemoved(token)
         }
-        try monitor.start()
+        do {
+            try monitor.start()
+        } catch {
+            // A failed start must not leave the caller's handlers attached.
+            clearHandlers()
+            throw error
+        }
     }
 
     public func stopMonitoring() {
         monitor.stop()
-        monitor.onDeviceAttached { _, _ in }
-        monitor.onDeviceRemoved { _, _ in }
+        clearHandlers()
+    }
+
+    private func clearHandlers() {
+        monitor.onDeviceAttached(nil)
+        monitor.onDeviceRemoved(nil)
     }
 
     public func attachedDevices() -> [HIDDeviceCandidate] {
