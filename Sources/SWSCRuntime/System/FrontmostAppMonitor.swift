@@ -4,7 +4,6 @@
 
 import AppKit
 import Foundation
-import SWSCKit
 
 /// The parts of a running application the runtime needs (a plain value, unlike `NSRunningApplication`).
 public struct ActiveApplicationInfo: Equatable, Hashable, Sendable {
@@ -66,6 +65,9 @@ public final class FrontmostAppMonitor {
     private let applicationExtractor: ApplicationExtractor
     /// Sendable so `deinit` (nonisolated) can remove the observers.
     private let observers: ObserverBag
+    /// Identifies the current observation run; bumped by every `start()` and `stop()`, so a main
+    /// queue hop queued by an earlier run never calls back.
+    private var generation = 0
 
     /// - Parameters:
     ///   - notificationCenter: The center to observe (`NSWorkspace.shared.notificationCenter` in production).
@@ -108,6 +110,7 @@ public final class FrontmostAppMonitor {
     /// Does nothing when already running.
     public func start() {
         guard !isRunning else { return }
+        generation &+= 1
         frontmostApp = initialFrontmostApp()
         observe(NSWorkspace.didActivateApplicationNotification) { monitor, notification in
             monitor.handleActivation(notification)
@@ -122,6 +125,7 @@ public final class FrontmostAppMonitor {
 
     /// Stops observing. `frontmostApp` keeps its last value. Does nothing when not running.
     public func stop() {
+        generation &+= 1
         observers.removeAll()
     }
 
@@ -132,22 +136,28 @@ public final class FrontmostAppMonitor {
         onFrontmostAppChange?(application)
     }
 
+    private func isCurrent(_ observedGeneration: Int) -> Bool {
+        isRunning && generation == observedGeneration
+    }
+
     private func observe(
         _ name: Notification.Name,
         _ handler: @escaping @MainActor (FrontmostAppMonitor, Notification) -> Void
     ) {
         // `queue: nil` delivers synchronously on the posting thread. NSWorkspace posts on the main
-        // thread; anything else is forwarded to the main queue.
+        // thread; anything else is forwarded to the main queue. The generation check drops a hop
+        // that was queued before `stop()` (or before a `stop()`/`start()` cycle).
+        let generation = generation
         let token = notificationCenter.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
             let delivery = NotificationDelivery(notification: notification)
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
-                    guard let self else { return }
+                    guard let self, self.isCurrent(generation) else { return }
                     handler(self, delivery.notification)
                 }
             } else {
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    guard let self, self.isCurrent(generation) else { return }
                     handler(self, delivery.notification)
                 }
             }

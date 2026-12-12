@@ -128,6 +128,8 @@ public final class PermissionsMonitor {
     private let hooks: SystemHooks
     /// Sendable, so `deinit` can cancel it.
     private var pollingTask: Task<Void, Never>?
+    /// Identifies the current polling run; bumped by every `stopPolling()` (and so every restart).
+    private var pollingGeneration = 0
 
     public init(hooks: SystemHooks) {
         self.hooks = hooks
@@ -188,26 +190,41 @@ public final class PermissionsMonitor {
     /// Refreshes now and then every `interval` until `stopPolling()`, so the UI updates once the
     /// user grants access in System Settings. Restarts polling when already running.
     /// `interval` is clamped to at least 100 ms.
+    ///
+    /// The task is in place before the first refresh, so an `onChange` observer may call
+    /// `stopPolling()` or `startPolling()` from that refresh and cleanly cancel or replace it.
     public func startPolling(interval: Duration = .seconds(2)) {
         stopPolling()
         let interval = max(interval, .milliseconds(100))
         let sleep = hooks.sleep
-        refresh()
+        let generation = pollingGeneration
         pollingTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do {
                     try await sleep(interval)
                 } catch {
+                    self?.pollingDidEnd(generation: generation)
                     return
                 }
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, self.pollingGeneration == generation else { return }
                 self.refresh()
             }
         }
+        refresh()
     }
 
     /// Stops periodic refresh. Does nothing when not polling.
     public func stopPolling() {
+        // A new generation makes any task still finishing a no-op, even before it sees cancellation.
+        pollingGeneration &+= 1
+        pollingTask?.cancel()
+        pollingTask = nil
+    }
+
+    /// Clears `pollingTask` when the sleeper throws for any reason, so `isPolling` never stays
+    /// `true` after the task exits. Ignored for a task that was already stopped or replaced.
+    private func pollingDidEnd(generation: Int) {
+        guard generation == pollingGeneration else { return }
         pollingTask?.cancel()
         pollingTask = nil
     }

@@ -173,6 +173,54 @@ struct FrontmostAppMonitorTests {
         center.post(name: NSWorkspace.willSleepNotification, object: nil)
     }
 
+    @Test("Off-main notifications hop to the main actor, and a hop queued before stop() is dropped")
+    func offMainHopRespectsStop() async throws {
+        let center = NotificationCenter()
+        let monitor = makeMonitor(center: center)
+        let recorder = MonitorRecorder()
+        recorder.attach(to: monitor)
+        monitor.start()
+
+        // Running: an off-main post is delivered once the main queue drains.
+        postOffMain(NSWorkspace.willSleepNotification, in: center)
+        #expect(try await eventually { recorder.sleeps == 1 })
+
+        // Queued before stop(): dropped.
+        postOffMain(NSWorkspace.willSleepNotification, in: center)
+        monitor.stop()
+        try await drainMainQueue()
+        #expect(recorder.sleeps == 1)
+
+        // Queued before a stop()/start() cycle: dropped, while the new run still delivers.
+        monitor.start()
+        postOffMain(NSWorkspace.didWakeNotification, in: center)
+        monitor.stop()
+        monitor.start()
+        try await drainMainQueue()
+        #expect(recorder.wakes == 0)
+        postOffMain(NSWorkspace.didWakeNotification, in: center)
+        #expect(try await eventually { recorder.wakes == 1 })
+        monitor.stop()
+    }
+
+    /// Posts from a background thread and returns once the observer queued its main-queue hop.
+    private func postOffMain(_ name: Notification.Name, in center: NotificationCenter) {
+        // `sync` on a global queue may run the block on the calling (main) thread, so post from a
+        // real background thread and wait for it.
+        let posted = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            precondition(!Thread.isMainThread)
+            center.post(name: name, object: nil)
+            posted.signal()
+        }
+        posted.wait()
+    }
+
+    /// Lets already queued main-queue blocks run.
+    private func drainMainQueue() async throws {
+        try await Task.sleep(for: .milliseconds(30))
+    }
+
     @Test("The default extractor reads NSWorkspace.applicationUserInfoKey")
     func defaultExtractor() {
         let current = NSRunningApplication.current
@@ -439,6 +487,71 @@ struct PermissionsMonitorTests {
         #expect(probe.requestedIntervals == [.seconds(1), .seconds(5)])
         monitor.stopPolling()
         #expect(try await eventually { probe.cancelled == 2 })
+    }
+
+    @Test("stopPolling() from onChange during the initial refresh leaves no task running")
+    func stopFromInitialOnChange() async throws {
+        let system = FakePermissionSystem()
+        system.inputMonitoring = .granted
+        system.accessibilityTrusted = true
+        let probe = SleepProbe()
+        let monitor = PermissionsMonitor(hooks: system.hooks(sleep: probe.sleeper(actual: .seconds(3600))))
+        monitor.onChange = { [unowned monitor] snapshot in
+            if snapshot.allGranted { monitor.stopPolling() }
+        }
+
+        monitor.startPolling(interval: .milliseconds(100))
+
+        #expect(monitor.snapshot.allGranted)
+        #expect(!monitor.isPolling)
+        // The cancelled task either never sleeps or is cancelled inside its first sleep.
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(probe.cancelled == probe.requestedIntervals.count)
+        #expect(system.checks == 1)
+        #expect(!monitor.isPolling)
+    }
+
+    @Test("startPolling() from onChange during the initial refresh replaces the task cleanly")
+    func restartFromInitialOnChange() async throws {
+        let system = FakePermissionSystem()
+        let probe = SleepProbe()
+        let monitor = PermissionsMonitor(hooks: system.hooks(sleep: probe.sleeper(actual: .seconds(3600))))
+        var restarted = false
+        monitor.onChange = { [unowned monitor] _ in
+            guard !restarted else { return }
+            restarted = true
+            monitor.startPolling(interval: .seconds(5))
+        }
+
+        monitor.startPolling(interval: .seconds(1))
+
+        #expect(restarted)
+        #expect(monitor.isPolling)
+        // Only the replacement keeps sleeping; the first task was cancelled before or in its sleep.
+        #expect(try await eventually { probe.requestedIntervals.contains(.seconds(5)) })
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(probe.cancelled == probe.requestedIntervals.count - 1)
+        #expect(probe.requestedIntervals.last == .seconds(5))
+
+        monitor.stopPolling()
+        #expect(!monitor.isPolling)
+        #expect(try await eventually { probe.cancelled == probe.requestedIntervals.count })
+    }
+
+    @Test("A sleeper that throws unexpectedly ends polling and clears isPolling")
+    func sleeperFailureEndsPolling() async throws {
+        struct SleeperFailure: Error {}
+        let system = FakePermissionSystem()
+        let monitor = PermissionsMonitor(hooks: system.hooks(sleep: { _ in throw SleeperFailure() }))
+        monitor.startPolling(interval: .seconds(1))
+        #expect(try await eventually { !monitor.isPolling })
+        #expect(system.checks == 1)
+
+        // A later start still works and a later stop is harmless.
+        monitor.startPolling(interval: .seconds(1))
+        #expect(try await eventually { !monitor.isPolling })
+        monitor.stopPolling()
+        #expect(system.checks == 2)
     }
 
     @Test("Releasing a polling monitor cancels its task")
