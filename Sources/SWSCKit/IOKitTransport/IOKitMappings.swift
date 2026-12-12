@@ -34,4 +34,17 @@ extension InputMonitoringAccess {
         }
         return .unknown
     }
+
+    /// Requests Input Monitoring access with `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`.
+    ///
+    /// Returns `true` when access is granted. While the status is not determined yet, macOS may
+    /// show its Input Monitoring prompt and adds the app to System Settings > Privacy & Security >
+    /// Input Monitoring; once the user has decided, it returns the stored decision without a prompt.
+    ///
+    /// Call this only from an explicit user action (for example a "Grant Access" button), never at
+    /// launch without context and never from automated tests. `SWSCRuntime` reaches it through
+    /// `PermissionsMonitor` so it never imports `IOKit` itself.
+    public static func request() -> Bool {
+        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+    }
 }
