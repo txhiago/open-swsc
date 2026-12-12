@@ -117,42 +117,26 @@ enum ActivationPolicy {
     }
 }
 
-/// The Menu Bar icon: connected, waiting/disconnected, paused, or a permission/connection problem.
+/// The Menu Bar icon: connected, waiting/disconnected, paused, recording, or needing attention.
 struct MenuBarIcon: View {
     let snapshot: RuntimeSnapshot
 
     var body: some View {
-        Image(systemName: Self.symbolName(for: snapshot))
+        let state = MenuBarIconArtwork.state(for: snapshot)
+        Image(nsImage: MenuBarIconArtwork.image(for: state))
             .accessibilityLabel(Self.accessibilityLabel(for: snapshot))
     }
 
-    static func symbolName(for snapshot: RuntimeSnapshot) -> String {
-        let permissionsChecked = snapshot.permissions != .unknown
-        if (permissionsChecked && !snapshot.permissions.allGranted) || snapshot.isAccessibilityBlocked {
-            return "exclamationmark.triangle.fill"
-        }
-        if case .error = snapshot.connectionState {
-            return "exclamationmark.triangle.fill"
-        }
-        if snapshot.macroRecording.isActive {
-            return "record.circle.fill"
-        }
-        if snapshot.isPaused {
-            return "pause.circle"
-        }
-        return snapshot.isConnected ? "gamecontroller.fill" : "gamecontroller"
-    }
-
     static func accessibilityLabel(for snapshot: RuntimeSnapshot) -> String {
-        switch symbolName(for: snapshot) {
-        case "exclamationmark.triangle.fill": return "OpenSWSC needs attention"
-        case "record.circle.fill":
+        switch MenuBarIconArtwork.state(for: snapshot) {
+        case .attention: return "OpenSWSC needs attention"
+        case .recording:
             return snapshot.macroRecording.isRecordingKeystrokes
                 ? "OpenSWSC recording macro"
                 : "OpenSWSC waiting for macro target button"
-        case "pause.circle": return "OpenSWSC paused"
-        case "gamecontroller.fill": return "OpenSWSC connected"
-        default: return "OpenSWSC waiting for the controller"
+        case .paused: return "OpenSWSC paused"
+        case .connected: return "OpenSWSC connected"
+        case .disconnected: return "OpenSWSC waiting for the controller"
         }
     }
 }
