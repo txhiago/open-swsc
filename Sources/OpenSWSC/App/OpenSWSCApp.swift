@@ -134,6 +134,9 @@ struct MenuBarIcon: View {
         if case .error = snapshot.connectionState {
             return "exclamationmark.triangle.fill"
         }
+        if snapshot.macroRecording.isActive {
+            return "record.circle.fill"
+        }
         if snapshot.isPaused {
             return "pause.circle"
         }
@@ -143,6 +146,10 @@ struct MenuBarIcon: View {
     static func accessibilityLabel(for snapshot: RuntimeSnapshot) -> String {
         switch symbolName(for: snapshot) {
         case "exclamationmark.triangle.fill": return "OpenSWSC needs attention"
+        case "record.circle.fill":
+            return snapshot.macroRecording.isRecordingKeystrokes
+                ? "OpenSWSC recording macro"
+                : "OpenSWSC waiting for macro target button"
         case "pause.circle": return "OpenSWSC paused"
         case "gamecontroller.fill": return "OpenSWSC connected"
         default: return "OpenSWSC waiting for the controller"

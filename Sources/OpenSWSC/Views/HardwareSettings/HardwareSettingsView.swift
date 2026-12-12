@@ -258,6 +258,7 @@ private struct LiveBlinkTestObserver: View {
             isPaused: snapshot.isPaused,
             isSuspendedForSleep: snapshot.isSuspendedForSleep,
             isBlinkTestActive: snapshot.isBlinkTestActive,
+            isMacroRecordingActive: snapshot.macroRecording.isActive,
             onStartBlinkTest: {
                 commitPending()
                 model.startBlinkTest()

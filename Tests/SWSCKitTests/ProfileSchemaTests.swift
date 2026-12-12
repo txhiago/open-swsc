@@ -191,7 +191,7 @@ struct ProfileRoundTripTests {
         let settings = AppSettings(
             defaultProfileID: ProfileFixtures.goldenProfileID,
             hidOpenMode: .seize,
-            recButtonMode: .macroRecorder,
+            recButtonMode: .regularButton,
             showAdvancedMultiShiftLayers: true,
             ignoreSelfAppForAutoSwitch: false,
             launchAtLogin: true,
@@ -199,6 +199,12 @@ struct ProfileRoundTripTests {
             ledSettings: LEDSettings(
                 policy: .alwaysSolid, blinkOnActiveMacro: false, blinkOnMilliseconds: 14,
                 blinkOffMilliseconds: 3468, turnOffLEDsOnQuitOrSleep: false
+            ),
+            macroRecordingSettings: MacroRecordingSettings(
+                delayMode: .fixed,
+                fixedDelayMilliseconds: 50,
+                cancelOnEscape: false,
+                timeoutSeconds: 60
             )
         )
         let data = try ProfileJSON.encode(settings)
@@ -207,6 +213,46 @@ struct ProfileRoundTripTests {
 
     @Test func defaultSettingsJSON() throws {
         let expected = #"""
+        {
+          "schemaVersion": 1,
+          "defaultProfileID": null,
+          "hidOpenMode": "shared",
+          "recButtonMode": "macroRecorder",
+          "showAdvancedMultiShiftLayers": false,
+          "ignoreSelfAppForAutoSwitch": true,
+          "launchAtLogin": false,
+          "globalTuning": {
+            "xyDiscreteEngage": 260,
+            "xyDiscreteRelease": 180,
+            "rzDiscreteEngage": 300,
+            "rzDiscreteRelease": 200,
+            "xyContinuousDeadzone": 120,
+            "rzContinuousDeadzone": 220,
+            "shiftTransitionPuckSuppressionMs": 0,
+            "shiftDebounce": { "pressMs": 0, "releaseMs": 30 },
+            "buttonDebounceOverrides": {}
+          },
+          "ledSettings": {
+            "policy": "mappedIndicators",
+            "blinkOnActiveMacro": true,
+            "blinkOnMilliseconds": 400,
+            "blinkOffMilliseconds": 400,
+            "turnOffLEDsOnQuitOrSleep": true
+          },
+          "macroRecordingSettings": {
+            "delayMode": "realTime",
+            "fixedDelayMilliseconds": 30,
+            "cancelOnEscape": true,
+            "timeoutSeconds": 30
+          }
+        }
+        """#
+        #expect(try ProfileFixtures.jsonObject(ProfileJSON.encode(AppSettings.default)) == ProfileFixtures.jsonObject(expected))
+        #expect(try ProfileJSON.decodeSettings(from: Data(expected.utf8)) == .default)
+    }
+
+    @Test func legacyMVPSettingsWithoutMacroRecordingSettingsDecodesWithDefaults() throws {
+        let legacyMVP = #"""
         {
           "schemaVersion": 1,
           "defaultProfileID": null,
@@ -235,8 +281,9 @@ struct ProfileRoundTripTests {
           }
         }
         """#
-        #expect(try ProfileFixtures.jsonObject(ProfileJSON.encode(AppSettings.default)) == ProfileFixtures.jsonObject(expected))
-        #expect(try ProfileJSON.decodeSettings(from: Data(expected.utf8)) == .default)
+        let decoded = try ProfileJSON.decodeSettings(from: Data(legacyMVP.utf8))
+        #expect(decoded.recButtonMode == .regularButton)
+        #expect(decoded.macroRecordingSettings == .default)
     }
 
     @Test func decodingNormalizesNameAndBundleIDs() throws {
@@ -520,6 +567,18 @@ struct SettingsValidationTests {
                             expected: .invalidValue(field: "ledSettings.blinkOffMilliseconds", value: "0", expected: "14...3468")),
         InvalidSettingsCase(testDescription: "blinkOffMilliseconds 3469", mutate: { $0.ledSettings.blinkOffMilliseconds = 3469 },
                             expected: .invalidValue(field: "ledSettings.blinkOffMilliseconds", value: "3469", expected: "14...3468")),
+        InvalidSettingsCase(testDescription: "macroRecording fixedDelayMilliseconds -1",
+                            mutate: { $0.macroRecordingSettings.fixedDelayMilliseconds = -1 },
+                            expected: .invalidValue(field: "macroRecordingSettings.fixedDelayMilliseconds", value: "-1", expected: "0...5000")),
+        InvalidSettingsCase(testDescription: "macroRecording fixedDelayMilliseconds 5001",
+                            mutate: { $0.macroRecordingSettings.fixedDelayMilliseconds = 5001 },
+                            expected: .invalidValue(field: "macroRecordingSettings.fixedDelayMilliseconds", value: "5001", expected: "0...5000")),
+        InvalidSettingsCase(testDescription: "macroRecording timeoutSeconds 4",
+                            mutate: { $0.macroRecordingSettings.timeoutSeconds = 4 },
+                            expected: .invalidValue(field: "macroRecordingSettings.timeoutSeconds", value: "4", expected: "5...300")),
+        InvalidSettingsCase(testDescription: "macroRecording timeoutSeconds 301",
+                            mutate: { $0.macroRecordingSettings.timeoutSeconds = 301 },
+                            expected: .invalidValue(field: "macroRecordingSettings.timeoutSeconds", value: "301", expected: "5...300")),
     ]
 
     @Test(arguments: cases)

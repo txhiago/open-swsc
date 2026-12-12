@@ -22,6 +22,10 @@ public enum ProfileSchema {
     public static let blinkMillisecondsRange: ClosedRange<Int> = 14...3468
     /// Valid `MacroStep.delay` durations.
     public static let macroDelayMillisecondsRange: ClosedRange<Int> = 0...60_000
+    /// Valid `MacroRecordingSettings.fixedDelayMilliseconds` values.
+    public static let macroRecordingFixedDelayRange: ClosedRange<Int> = 0...5_000
+    /// Valid `MacroRecordingSettings.timeoutSeconds` values.
+    public static let macroRecordingTimeoutSecondsRange: ClosedRange<Int> = 5...300
     /// Valid `mouseClick` click counts (single, double, triple).
     public static let clickCountRange: ClosedRange<Int> = 1...3
 

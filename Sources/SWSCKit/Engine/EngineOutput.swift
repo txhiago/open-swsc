@@ -192,6 +192,10 @@ public struct EngineOutput: Equatable, Sendable {
     public var isPaused: Bool
     /// The next instant to call `advance(to:)`, or `nil` when nothing is pending.
     public var nextDeadline: ContinuousClock.Instant?
+    /// Committed (debounced) physical button edges produced by `process(report:at:)` or `advance(to:)`.
+    /// Empty for boundary transitions (`synchronize`, `reset`, `setProfile`, `setPaused`, etc.) so
+    /// already-held buttons never trigger recording gestures.
+    public var committedButtonEdges: [ButtonEdge]
 
     public init(
         actions: [EngineEvent],
@@ -199,7 +203,8 @@ public struct EngineOutput: Equatable, Sendable {
         layer: LayerKey,
         leds: LEDStateReport,
         isPaused: Bool,
-        nextDeadline: ContinuousClock.Instant?
+        nextDeadline: ContinuousClock.Instant?,
+        committedButtonEdges: [ButtonEdge] = []
     ) {
         self.actions = actions
         self.continuousAxes = continuousAxes
@@ -207,6 +212,7 @@ public struct EngineOutput: Equatable, Sendable {
         self.leds = leds
         self.isPaused = isPaused
         self.nextDeadline = nextDeadline
+        self.committedButtonEdges = committedButtonEdges
     }
 
     /// The active physical profile switch position.

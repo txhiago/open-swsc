@@ -175,15 +175,17 @@ struct BlinkTestButtonRow: View {
     let isPaused: Bool
     let isSuspendedForSleep: Bool
     let isBlinkTestActive: Bool
+    var isMacroRecordingActive: Bool = false
     let onStartBlinkTest: () -> Void
     let onStopBlinkTest: () -> Void
 
     private var canRunBlinkTest: Bool {
-        isRunning && isConnected && !isPaused && !isSuspendedForSleep
+        isRunning && isConnected && !isPaused && !isSuspendedForSleep && !isMacroRecordingActive
     }
 
     private var disabledHelp: String {
         if !isConnected { return "Connect the Strategic Commander to test blink cadence on hardware." }
+        if isMacroRecordingActive { return "Finish or cancel macro recording before testing blink cadence." }
         if isPaused { return "Resume mapping to send LED test commands to the controller." }
         if isSuspendedForSleep { return "LED writes are paused while the Mac is sleeping." }
         return "Runtime is currently stopped."

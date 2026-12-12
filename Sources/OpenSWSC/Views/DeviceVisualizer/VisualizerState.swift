@@ -55,7 +55,10 @@ struct VisualizerState: Equatable {
         self.followsHardwareSwitch = followsHardwareSwitch
         self.selectedControl = selectedControl
         self.bindings = Dictionary(uniqueKeysWithValues: MappableButton.allCases.map { button in
-            (button, BindingSummary.resolve(button, in: editingLayer, profile: profile))
+            if button == .rec, settings.recButtonMode == .macroRecorder {
+                return (button, BindingSummary(text: "Macro Recorder", source: .own))
+            }
+            return (button, BindingSummary.resolve(button, in: editingLayer, profile: profile))
         })
         self.axes = profile.map { LayerResolver.axes(for: editingLayer, profile: $0) } ?? .disabled
         self.tuning = profile?.effectiveTuning(global: settings.globalTuning) ?? settings.globalTuning

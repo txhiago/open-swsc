@@ -853,9 +853,9 @@ struct RuntimeCoordinatorSettingsTests {
         #expect(harness.engine.globalTuning.xyDiscreteEngage == 300)
         #expect(harness.newCalls == [keyDown(Keys.a)])
 
-        settings.recButtonMode = .macroRecorder
+        settings.recButtonMode = .regularButton
         harness.coordinator.updateSettings(settings)
-        #expect(harness.engine.recButtonMode == .macroRecorder)
+        #expect(harness.engine.recButtonMode == .regularButton)
         #expect(harness.newCalls == [keyDown(Keys.a), keyUp(Keys.a), .releaseAll])
 
         settings.hidOpenMode = .seize
