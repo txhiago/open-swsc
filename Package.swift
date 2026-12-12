@@ -8,6 +8,7 @@ let package = Package(
     ],
     products: [
         .library(name: "SWSCKit", targets: ["SWSCKit"]),
+        .library(name: "SWSCRuntime", targets: ["SWSCRuntime"]),
         .executable(name: "swsc-probe", targets: ["swsc-probe"]),
     ],
     targets: [
@@ -18,6 +19,14 @@ let package = Package(
                 .linkedFramework("CoreFoundation"),
             ]
         ),
+        .target(
+            name: "SWSCRuntime",
+            dependencies: ["SWSCKit"],
+            linkerSettings: [
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("ApplicationServices"),
+            ]
+        ),
         .executableTarget(
             name: "swsc-probe",
             dependencies: ["SWSCKit"]
@@ -25,6 +34,10 @@ let package = Package(
         .testTarget(
             name: "SWSCKitTests",
             dependencies: ["SWSCKit"]
+        ),
+        .testTarget(
+            name: "SWSCRuntimeTests",
+            dependencies: ["SWSCRuntime", "SWSCKit"]
         ),
     ]
 )
