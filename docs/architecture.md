@@ -6,9 +6,10 @@ Architectural blueprint for **open-swsc** (Stages 3–6), building on the verifi
 
 1. **Pure Core, Thin Platform Shells:** HID report codecs, profile models, JSON persistence, signal conditioning, mapping logic, LED policy evaluation, and macro recording state machines live in pure Swift inside `SWSCKit` with **zero platform UI or event-synthesis dependencies**. Every pure subsystem is deterministic and tested offline using captured hardware frames.
 2. **Strict Framework Boundaries:**
-   - `import IOKit` is strictly confined to `Sources/SWSCKit/IOKitTransport/`.
-   - `import CoreGraphics`, `import ApplicationServices`, `import AppKit` (workspace monitoring), and `import ServiceManagement` are confined to `Sources/SWSCRuntime/`.
-   - `import SwiftUI` is confined to `Sources/OpenSWSC/`.
+   - `import IOKit` is strictly confined to `Sources/SWSCKit/IOKitTransport/` (including `InputMonitoringAccess.current()` and `InputMonitoringAccess.request()`).
+   - `import CoreGraphics`, `import ApplicationServices`, `import AppKit` (system/workspace monitoring via `NSWorkspace`), and `import ServiceManagement` are confined to `Sources/SWSCRuntime/`.
+   - `import SwiftUI` and UI-level `AppKit` bridges (`NSApplication` activation policy, `NSOpenPanel`/`NSSavePanel`, `NSEvent` shortcut capture, `NSImage`) are confined to `Sources/OpenSWSC/`.
+   - Pure `SWSCKit` layers (`Protocol/`, `Transport/`, `Profiles/`, `Engine/`) MUST NOT import `IOKit`, `CoreGraphics`, `ApplicationServices`, `AppKit`, `ServiceManagement`, or `SwiftUI`.
 3. **Zero External Dependencies:** Everything builds with Apple's macOS 14+ SDK and Swift 6 toolchain (`swift-tools-version: 6.0`, strict concurrency) from a single `Package.swift` ([ADR-0002](adr/0002-swiftpm-app-bundle-packaging.md)).
 4. **Grounded in Verified Hardware Behavior:** Architecture decisions explicitly account for every empirical fact from [Section 6 of the hardware reference](mssc-hardware-reference.md#6-empirical-hardware-verification): inverted profile switch, report-on-change 125 Hz cadence, `GetReport` support, `Shift 2` contact bounce, `Shift 3` thumb-to-puck coupling, incidental `Rz` twist, amber button LEDs + red `REC` LED, USB STALL on LED slot value `3`, and `~13.6 ms/unit` blink timing.
 5. **Input Safety First (Zero Stuck Keys):** No USB disconnect, profile switch, pause, Shift-release ordering, macro cancellation, or app quit may leave a virtual key, modifier, or mouse button held down on macOS.
@@ -39,15 +40,15 @@ flowchart TD
 | --- | --- | --- | --- |
 | `SWSCKit` | `Sources/SWSCKit/Protocol/` | Swift stdlib / Foundation | Pure HID report codecs (`InputReport`, `LEDStateReport`, `BlinkTimingReport`, `HardwareConstants`, `DeadzoneAnalyzer`). |
 | `SWSCKit` | `Sources/SWSCKit/Transport/` | Swift stdlib / Foundation | Pure transport vocabulary (`HIDOpenMode`, `IOReturnCode`, `HIDTransportError`, `HIDDeviceInfo`, `InputMonitoringAccess`, `InputReportEvent`). |
-| `SWSCKit` | `Sources/SWSCKit/IOKitTransport/` | `IOKit`, `CoreFoundation`, `Foundation` | `@MainActor` IOKit raw-report layer: `HIDDeviceBrowser`, `HIDDeviceConnection`, and Stage 4 `HIDHotPlugMonitor`. |
+| `SWSCKit` | `Sources/SWSCKit/IOKitTransport/` | `IOKit`, `CoreFoundation`, `Foundation` | `@MainActor` IOKit raw-report layer: `HIDDeviceBrowser`, `HIDDeviceConnection`, `InputMonitoringAccess.current()`/`request()`, and Stage 4 `HIDHotPlugMonitor`. |
 | `SWSCKit` | `Sources/SWSCKit/ProbeCLI/` | Swift stdlib / Foundation | Argument parsing and pure filters for `swsc-probe`. |
-| `SWSCKit` | `Sources/SWSCKit/Profiles/` | `Foundation` | Pure `Codable` / `Sendable` schema v1 profile/binding/action/macro/settings models, `ProfileStore` atomic JSON persistence, validation, and `BuiltInProfiles`. |
-| `SWSCKit` | `Sources/SWSCKit/Engine/` | Swift stdlib / Foundation | Pure deterministic engine: `PhysicalButton`, `ButtonDebouncer`, `AxisConditioner`, `MappingEngine`, `LEDPolicyEvaluator`, `EngineOutput`, and Stage 6 `MacroRecordingStateMachine`. |
+| `SWSCKit` | `Sources/SWSCKit/Profiles/` | `Foundation` | Pure `Codable` / `Sendable` schema v1 shared control vocabulary (`PhysicalButton`, `MappableButton`, `ProfileSwitchPosition`, `ShiftMask`, `DebounceConfig`, `ResponseCurve`, `LEDMode`) + profile/binding/action/macro/settings models, `ProfileStore` atomic JSON persistence, validation, and `BuiltInProfiles`. |
+| `SWSCKit` | `Sources/SWSCKit/Engine/` | Swift stdlib / Foundation | Pure deterministic engine: `ButtonDebouncer`, `AxisConditioner`, `MappingEngine`, `LEDPolicyEvaluator`, `EngineOutput`, and Stage 6 `MacroRecordingStateMachine`. |
 | `SWSCRuntime` | `Sources/SWSCRuntime/Synthesis/` | `CoreGraphics`, `ApplicationServices`, `SWSCKit` | `EventSynthesizing` protocol, `ActiveOutputTracker`, and `CGEventSynthesizer`. |
 | `SWSCRuntime` | `Sources/SWSCRuntime/Lifecycle/` | `Foundation`, `SWSCKit` | `HIDDeviceTransportProtocol`, `DeviceSessionManager`, `MacroRunner`, `ContinuousAxisTicker`, `RuntimeSnapshot`, `RuntimeCoordinator`, and Stage 6 `MacroRecordingCoordinator`. |
-| `SWSCRuntime` | `Sources/SWSCRuntime/System/` | `AppKit`, `ApplicationServices`, `ServiceManagement`, `SWSCKit` | `FrontmostAppMonitor`, `ProfileResolver`, `PermissionsMonitor`, Stage 6 `GlobalKeyRecorder` (`CGEventTap`), and `LoginItemManager`. |
-| `OpenSWSC` | `Sources/OpenSWSC/App/` | `SwiftUI`, `AppKit`, `SWSCKit`, `SWSCRuntime` | `@main OpenSWSCApp`, `AppModel`, `MenuBarView`, `MainWindowView`, `PermissionsOnboardingView`. |
-| `OpenSWSC` | `Sources/OpenSWSC/Views/` | `SwiftUI`, `SWSCKit`, `SWSCRuntime` | `DeviceVisualizer/`, `ProfileEditor/`, and `HardwareSettings/` view subtrees. |
+| `SWSCRuntime` | `Sources/SWSCRuntime/System/` | `AppKit` (`NSWorkspace`), `ApplicationServices`, `ServiceManagement`, `SWSCKit` | `FrontmostAppMonitor` (active app + sleep notifications), `ProfileResolver`, `PermissionsMonitor`, Stage 6 `GlobalKeyRecorder` (`CGEventTap`), and `LoginItemManager`. No `IOKit` imports. |
+| `OpenSWSC` | `Sources/OpenSWSC/App/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime` | `@main OpenSWSCApp`, `AppModel`, `MenuBarView`, `MainWindowView`, `PermissionsOnboardingView`. |
+| `OpenSWSC` | `Sources/OpenSWSC/Views/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime` | `DeviceVisualizer/`, `ProfileEditor/` (uses `NSOpenPanel`/`NSSavePanel`/`NSEvent`), and `HardwareSettings/` view subtrees. |
 | `swsc-probe` | `Sources/swsc-probe/` | `Foundation`, `Darwin`, `SWSCKit` | Standalone hardware verification CLI (unaffected by `SWSCRuntime` or `SwiftUI`). |
 
 ## 3. End-to-End Runtime Data Flow
@@ -86,10 +87,15 @@ Every virtual output sent through `EventSynthesizing` passes through `ActiveOutp
 - Mapping paused by the user
 - Active `Profile` changed (frontmost app change or manual switch)
 - Physical profile switch (`1 / 2 / 3`) moved
+- macOS system sleep (`NSWorkspace.willSleepNotification`)
 - Application termination (`applicationWillTerminate`)
 - Accessibility permission revoked
 
 `RuntimeCoordinator` cancels running macros, stops `ContinuousAxisTicker`, resets `MappingEngine`, and calls `EventSynthesizing.releaseAll()`, which deterministically releases held keys, then mouse buttons, then modifiers.
+
+> **macOS `CGEvent` implementation notes:**
+> - `CGEvent.post(tap: .cghidEventTap)` silently drops events when Accessibility permission is missing (it does not throw). `CGEventSynthesizer` checks `AXIsProcessTrusted()` proactively and surfaces a non-fatal status so the UI alerts the user instead of failing silently.
+> - When `continuousMouse` holds a mouse button (`holdMouseButton != nil`), motion ticks MUST post button-matched drag events (`.leftMouseDragged`, `.rightMouseDragged`, or `.otherMouseDragged`) with updated cursor coordinates and `mouseEventDeltaX`/`mouseEventDeltaY` fields rather than `.mouseMoved`.
 
 ### 5.2 Physical-Control Ownership Across Shift Transitions
 If the user holds `Shift 1`, presses `Button 1` (triggering holdable key `A`), and releases `Shift 1` **before** releasing `Button 1`:
@@ -98,22 +104,23 @@ If the user holds `Shift 1`, presses `Button 1` (triggering holdable key `A`), a
 - Releasing `Button 1` releases `A` cleanly.
 
 ### 5.3 Hardware Protocol Safety
-- **Inverted profile switch:** Engine, profiles, and UI exclusively use `ProfileSwitchPosition` (`1...3`, mapped from `InputReport.physicalProfilePosition = 4 - rawValue`). Raw wire values (`3/2/1`) never leak past `Protocol/`.
+- **Inverted profile switch & HID Null State (`0`):** Engine, profiles, and UI exclusively use `ProfileSwitchPosition` (`1...3`, mapped from `InputReport.physicalProfilePosition = 4 - rawValue`). Raw wire values (`3/2/1`) never leak past `Protocol/`. If an Input Report ever carries the HID Null State (`profileSwitch == 0`, so `physicalProfilePosition == nil`), `MappingEngine` preserves the last known valid `ProfileSwitchPosition` (falling back to `.position1` only if none has been seen yet) without underflowing or dropping active holds.
 - **No USB STALL on LEDs:** `LEDMode` in `Profiles/` and `Engine/` has exactly three cases: `.off` (`0`), `.solid` (`1`), and `.fastBlink` (`2`). Firmware-rejected value `3` (`kUSBHostReturnPipeStalled`, `0xe0005000`) is impossible to produce from product code.
+- **Hot-plug IOKit lifecycle (`HIDHotPlugMonitor`):** Unlike `HIDDeviceBrowser` (which only calls `IOHIDManagerCopyDevices`), live `IOHIDManagerRegisterDeviceMatchingCallback` / removal callbacks require scheduling on `CFRunLoopGetMain()` and calling `IOHIDManagerOpen(manager, kIOHIDOptionsTypeNone)` (with `kIOHIDManagerOptionIndependentDevices` so `HIDDeviceConnection` continues opening individual devices independently). Teardown MUST unregister both callbacks using the exact same `context` pointer, unschedule from the run loop, and close the manager before releasing the context.
 - **LED deduplication & blink timing sync:** `DeviceSessionManager` caches the last successfully written `LEDStateReport` and `BlinkTimingReport` per connection, skipping redundant `IOHIDDeviceSetReport` transfers. On every connect/reconnect, it reads initial controller state via `IOHIDDeviceGetReport(Input, ID 1)`, writes `BlinkTimingReport` (clamped to `1...255`, never `0`, scaled at `~13.6 ms/unit`), and syncs the initial `LEDStateReport`.
-- **Clean teardown:** On app quit (configurable, enabled by default), `DeviceSessionManager` writes `LEDStateReport.allOff` before unregistering callbacks and closing the `IOHIDDevice`.
+- **Clean quit & sleep teardown:** On app quit or `NSWorkspace.willSleepNotification` (configurable via `LEDSettings.turnOffLEDsOnQuitOrSleep`, enabled by default), `DeviceSessionManager` writes `LEDStateReport.allOff` before closing or suspending the session, and re-applies LED/blink state on wake/reconnect.
 
 ## 6. macOS Permissions & Packaging
 
 ### 6.1 Privacy Permissions (TCC)
-- **Input Monitoring (`IOHIDCheckAccess` / `IOHIDRequestAccess`):** Required for reliable HID delivery while `OpenSWSC.app` runs in the Menu Bar behind other applications. Stage 2 verified foreground Terminal reading while status was `unknown`; **Issue `#12` (Stage 5.1)** explicitly validates background delivery and the Input Monitoring prompt in a signed `OpenSWSC.app` bundle and records the findings back in [Section 5/6 of the hardware reference](mssc-hardware-reference.md#5-macos-integration-notes).
+- **Input Monitoring (`InputMonitoringAccess.current()` / `InputMonitoringAccess.request()`):** Both `IOHIDCheckAccess` and `IOHIDRequestAccess` are wrapped inside `Sources/SWSCKit/IOKitTransport/IOKitMappings.swift` so `SWSCRuntime` never imports `IOKit`. Required for reliable HID delivery while `OpenSWSC.app` runs in the Menu Bar behind other applications. Stage 2 verified foreground Terminal reading while status was `unknown`; **Issue `#12` (Stage 5.1)** explicitly validates background delivery and the Input Monitoring prompt in a signed `OpenSWSC.app` bundle and records the findings back in [Section 5/6 of the hardware reference](mssc-hardware-reference.md#5-macos-integration-notes).
 - **Accessibility (`AXIsProcessTrusted` / `AXIsProcessTrustedWithOptions`):** Required for `CGEvent.post` synthesis (and Stage 6's `CGEventTap` keyboard recorder).
 - `PermissionsMonitor` checks both permissions cleanly, surfaces app-specific guidance naming `OpenSWSC`, and provides direct deep links into macOS System Settings.
 
 ### 6.2 `.app` Bundle Packaging
 Per [ADR-0002](adr/0002-swiftpm-app-bundle-packaging.md):
 - `Package.swift` stays the single source of truth.
-- `scripts/bundle-app.sh` builds the `OpenSWSC` executable target, assembles `.build/OpenSWSC.app` using `Packaging/OpenSWSC/Info.plist` (`LSUIElement = true`, bundle ID `io.github.txhiago.open-swsc`), copies assets, and signs the bundle (ad-hoc by default for local dev, or Developer ID for release).
+- `scripts/bundle-app.sh` builds the `OpenSWSC` executable target, assembles `.build/OpenSWSC.app` using `Packaging/OpenSWSC/Info.plist` (`LSUIElement = true`, bundle ID `io.github.txhiago.open-swsc`), copies assets, and signs the bundle (ad-hoc by default, or a local self-signed Keychain development certificate / Developer ID via `SWSC_CODESIGN_IDENTITY` so macOS TCC permissions persist across local dev rebuilds).
 - When the Configuration Window opens, the app switches activation policy to `.regular` (making the window easy to Cmd-Tab and use with menus), then restores `.accessory` when the window closes so the Dock stays clean.
 
 ## 7. Stage 6 Extension Point: On-the-Fly `REC` Recording
@@ -123,11 +130,11 @@ Per [ADR-0001](adr/0001-mvp-scope-and-rec-phasing.md), MVP v1.0 treats physical 
 ```mermaid
 stateDiagram-v2
     [*] --> idle
-    idle --> awaitingTarget : "Press REC (Red LED = fastBlink)"
-    awaitingTarget --> idle : "Press REC / Cancel / Disconnect"
-    awaitingTarget --> recording : "Press Button 1..6 (Red LED = solid, Target LED = fastBlink)"
-    recording --> idle : "Press REC (Save macro to target layer, restore LEDs)"
-    recording --> idle : "Esc / Disconnect / Profile Switch (Discard safely)"
+    idle --> awaitingTarget : Press REC (Red LED = fastBlink)
+    awaitingTarget --> idle : Press REC / Cancel / Disconnect
+    awaitingTarget --> recording : Press Button 1..6 (Red LED = solid, Target LED = fastBlink)
+    recording --> idle : Press REC (Save macro to target layer, restore LEDs)
+    recording --> idle : Esc / Disconnect / Profile Switch (Discard safely)
 ```
 
 ## 8. Testing Strategy

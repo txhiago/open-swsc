@@ -26,7 +26,7 @@ Adopt **Option 1: SwiftPM as the single source of truth paired with a lightweigh
 
 - All targets (`SWSCKit`, `SWSCRuntime`, `swsc-probe`, `OpenSWSC`, `SWSCKitTests`, `SWSCRuntimeTests`) are declared exclusively in `Package.swift` with zero external dependencies.
 - Bundle metadata and assets live in `Packaging/OpenSWSC/` (`Info.plist`, `AppIcon.icns`, optional entitlements).
-- `scripts/bundle-app.sh` invokes `swift build`, assembles `.build/OpenSWSC.app/Contents/{MacOS,Resources,Info.plist}`, and applies `codesign` (ad-hoc `--sign -` with a stable designated requirement/identifier by default for local dev, or a configured Developer ID identity for releases).
+- `scripts/bundle-app.sh` invokes `swift build`, assembles `.build/OpenSWSC.app/Contents/{MacOS,Resources,Info.plist}`, and applies `codesign` (ad-hoc `--sign -` by default, or an optional signing identity via `SWSC_CODESIGN_IDENTITY` — such as a local self-signed Keychain development certificate for stable macOS TCC grants across rebuilds, or a Developer ID identity for releases).
 - `scripts/release.sh` (Stage 6.3) wraps `scripts/bundle-app.sh` to build release/universal binaries, `.dmg`/`.zip` archives, and SHA-256 checksums, with optional `notarytool` notarization.
 - No `.xcodeproj` files are committed to the repository.
 
@@ -40,4 +40,5 @@ Adopt **Option 1: SwiftPM as the single source of truth paired with a lightweigh
 
 ### Negative / Mitigations
 - Developers launching `OpenSWSC` directly via `swift run OpenSWSC` will not have an `.app` bundle context (so `SMAppService` and `LSUIElement` behave differently than in the bundled app).
-- **Mitigation:** `LoginItemManager` gracefully detects unbundled execution, and `scripts/bundle-app.sh` provides a single fast command (`./scripts/bundle-app.sh && open .build/OpenSWSC.app`) for testing bundled behavior.
+- macOS TCC binds ad-hoc signed binaries (`codesign --sign -`) by CDHash, which changes on every rebuild and can require re-granting Input Monitoring or Accessibility during local iteration.
+- **Mitigation:** `LoginItemManager` gracefully detects unbundled execution; `scripts/bundle-app.sh` provides a single fast command (`./scripts/bundle-app.sh && open .build/OpenSWSC.app`) and supports `SWSC_CODESIGN_IDENTITY` so developers can sign local builds with a persistent self-signed Keychain certificate to keep TCC permissions intact across rebuilds.
