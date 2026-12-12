@@ -124,7 +124,7 @@ Configures the hardware blink cadence for any LED currently set to the blinking 
 
 ## 6. Pending Empirical Hardware Verification
 
-Before building the full mapping engine, a minimal hardware probe should verify and record the following details back into this document:
+Before building the full mapping engine, a minimal hardware probe should verify and record the following details back into this document. The `swsc-probe` CLI (see [`README.md`](../README.md#hardware-probe-swsc-probe)) provides the `monitor`, `deadzone`, `led`, `blink`, and `info --seize` commands for these checks:
 
 - [ ] Exact mapping of HID Buttons `1..12` to physical controls (Buttons `1..6`, Zoom `+`, Zoom `-`, `REC`, `Shift 1`, `Shift 2`, `Shift 3`).
 - [ ] Physical direction signs for `X`, `Y`, and `Rz` (e.g., whether pushing forward produces negative or positive `Y`, and clockwise twist produces positive or negative `Rz`).
