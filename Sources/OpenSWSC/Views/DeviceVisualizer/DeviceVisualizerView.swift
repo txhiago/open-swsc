@@ -1,6 +1,7 @@
 // The live Strategic Commander visualizer (Issue #13): a SwiftUI schematic of every control, driven by
 // the runtime snapshot and the profile being edited. Clicking a control selects it in the editor.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

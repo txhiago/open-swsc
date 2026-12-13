@@ -1,5 +1,6 @@
 // Axis tuning (`X`, `Y`, `Rz`), live puck calibration bars, response curve preview, and Shift-transition suppression.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

@@ -9,6 +9,7 @@ Architectural blueprint for **open-swsc** (Stages 3–6), building on the verifi
    - `import IOKit` is strictly confined to `Sources/SWSCKit/IOKitTransport/` (including `InputMonitoringAccess.current()` and `InputMonitoringAccess.request()`).
    - `import CoreGraphics`, `import ApplicationServices`, `import AppKit` (system/workspace monitoring via `NSWorkspace`), and `import ServiceManagement` are confined to `Sources/SWSCRuntime/`.
    - `import SwiftUI` and UI-level `AppKit` bridges (`NSApplication` activation policy, `NSOpenPanel`/`NSSavePanel`, `NSEvent` shortcut capture, `NSImage`) are confined to `Sources/OpenSWSC/`.
+   - `Sources/OpenSWSCCore/` (the app state behind the UI) MUST NOT import `SwiftUI`, `AppKit`, `IOKit`, `CoreGraphics`, `ApplicationServices`, or `ServiceManagement`; it reaches the system only through `SWSCRuntime` abstractions, so it is unit-tested offline.
    - Pure `SWSCKit` layers (`Protocol/`, `Transport/`, `Profiles/`, `Engine/`) MUST NOT import `IOKit`, `CoreGraphics`, `ApplicationServices`, `AppKit`, `ServiceManagement`, or `SwiftUI`.
 3. **Zero External Dependencies:** Everything builds with Apple's macOS 14+ SDK and Swift 6 toolchain (`swift-tools-version: 6.0`, strict concurrency) from a single `Package.swift` ([ADR-0002](adr/0002-swiftpm-app-bundle-packaging.md)).
 4. **Grounded in Verified Hardware Behavior:** Architecture decisions explicitly account for every empirical fact from [Section 6 of the hardware reference](mssc-hardware-reference.md#6-empirical-hardware-verification): inverted profile switch, report-on-change 125 Hz cadence, `GetReport` support, `Shift 2` contact bounce, `Shift 3` thumb-to-puck coupling, incidental `Rz` twist, amber button LEDs + red `REC` LED, USB STALL on LED slot value `3`, and `~13.6 ms/unit` blink timing.
@@ -19,19 +20,27 @@ Architectural blueprint for **open-swsc** (Stages 3–6), building on the verifi
 ```mermaid
 flowchart TD
     APP["OpenSWSC (executable -> OpenSWSC.app)<br/>SwiftUI MenuBarExtra, Visualizer, Editors"]
+    CORE["OpenSWSCCore (library)<br/>AppModel, VisualizerState, editor & settings helpers"]
     PROBE["swsc-probe (CLI executable)<br/>Hardware diagnostics & verification"]
     RT["SWSCRuntime (library)<br/>CGEvent synthesis, hot-plug lifecycle, NSWorkspace, TCC, MacroRunner"]
     KIT["SWSCKit (library)<br/>Protocol, Transport, IOKitTransport, ProbeCLI, Profiles, Engine"]
     KTEST["SWSCKitTests<br/>Offline Swift Testing + Captured Hardware Fixtures"]
     RTEST["SWSCRuntimeTests<br/>Offline Swift Testing with Fake Transport & Sink"]
+    CTEST["OpenSWSCCoreTests<br/>Offline Swift Testing with temp-dir ProfileStore & fakes"]
 
+    APP --> CORE
     APP --> RT
     APP --> KIT
+    CORE --> RT
+    CORE --> KIT
     PROBE --> KIT
     RT --> KIT
     KTEST --> KIT
     RTEST --> RT
     RTEST --> KIT
+    CTEST --> CORE
+    CTEST --> RT
+    CTEST --> KIT
 ```
 
 ### Module Ownership Map
@@ -47,8 +56,9 @@ flowchart TD
 | `SWSCRuntime` | `Sources/SWSCRuntime/Synthesis/` | `CoreGraphics`, `ApplicationServices`, `SWSCKit` | `EventSynthesizing` protocol, `ActiveOutputTracker`, and `CGEventSynthesizer`. |
 | `SWSCRuntime` | `Sources/SWSCRuntime/Lifecycle/` | `Foundation`, `SWSCKit` | `HIDDeviceTransportProtocol`, `DeviceSessionManager`, `MacroRunner`, `ContinuousAxisTicker`, `RuntimeSnapshot`, `RuntimeCoordinator`, and Stage 6 `MacroRecordingCoordinator`. |
 | `SWSCRuntime` | `Sources/SWSCRuntime/System/` | `AppKit` (`NSWorkspace`), `ApplicationServices`, `CoreGraphics`, `ServiceManagement`, `SWSCKit` | `FrontmostAppMonitor` (active app + sleep notifications), `ProfileResolver`, `PermissionsMonitor`, Stage 6 `GlobalKeyRecorder` (`CGEventTap`), and `LoginItemManager`. No `IOKit` imports. |
-| `OpenSWSC` | `Sources/OpenSWSC/App/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime` | `@main OpenSWSCApp`, `AppModel`, `MenuBarView`, `MainWindowView`, `PermissionsOnboardingView`. |
-| `OpenSWSC` | `Sources/OpenSWSC/Views/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime` | `DeviceVisualizer/`, `ProfileEditor/` (uses `NSOpenPanel`/`NSSavePanel`/`NSEvent`), and `HardwareSettings/` view subtrees. |
+| `OpenSWSCCore` | `Sources/OpenSWSCCore/` | `Foundation`, `Observation`, `SWSCKit`, `SWSCRuntime` | Platform-independent app state behind the UI: `@MainActor @Observable AppModel` (with `EditableControl` and `MainSection`), `VisualizerState`, `HardwareSettingsModel` (`HardwareTuningEdits`, `HardwareSettingsFormatting`), `ProfileEdits`, and `EditorFormatting`. No `SwiftUI`, `AppKit`, `IOKit`, `CoreGraphics`, `ApplicationServices`, or `ServiceManagement` imports. |
+| `OpenSWSC` | `Sources/OpenSWSC/App/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime`, `OpenSWSCCore` | `@main OpenSWSCApp`, `MenuBarView`, `MainWindowView`, `PermissionsOnboardingView`. |
+| `OpenSWSC` | `Sources/OpenSWSC/Views/` | `SwiftUI`, `AppKit` (UI bridges), `SWSCKit`, `SWSCRuntime`, `OpenSWSCCore` | `DeviceVisualizer/`, `ProfileEditor/` (uses `NSOpenPanel`/`NSSavePanel`/`NSEvent`), and `HardwareSettings/` view subtrees. |
 | `swsc-probe` | `Sources/swsc-probe/` | `Foundation`, `Darwin`, `SWSCKit` | Standalone hardware verification CLI (unaffected by `SWSCRuntime` or `SwiftUI`). |
 
 ## 3. End-to-End Runtime Data Flow
@@ -147,4 +157,5 @@ stateDiagram-v2
 | `SWSCKit/Protocol`, `ProbeCLI` | `SWSCKitTests` | None (100% offline) | Hand-written byte vectors + literal real-device frames in `CapturedHardwareFixturesTests.swift`. |
 | `SWSCKit/Profiles`, `Engine` | `SWSCKitTests` | None (100% offline) | Golden JSON fixtures, validation edge cases, injected virtual clocks, replaying real Stage 2 frames (including `Shift 2` bounce and `Shift 3` thumb nudge). |
 | `SWSCRuntime` | `SWSCRuntimeTests` | None (100% offline) | Protocol mocks (`FakeHIDTransport`, `FakeEventSynthesizer`, `FakeClock`, `FakeGlobalKeyRecorder`) verifying hot-plug, LED dedup, stuck-key `releaseAll()`, macro cancel, and app-switch profile resolution. |
+| `OpenSWSCCore` | `OpenSWSCCoreTests` | None (100% offline) | `AppModel` built with a temporary-directory `ProfileStore` (removed with `defer`), a `RuntimeCoordinator` over fake transport, synthesizer, key recorder, permissions, and `LoginItemManaging`, and a manual scheduler; plus pure tests for `VisualizerState`, `HardwareSettingsModel`, `ProfileEdits`, and `EditorFormatting`. Never launches the app, touches `~/Library/Application Support`, calls `SMAppService`, or triggers TCC prompts. |
 | Physical USB & macOS TCC | Manual / `needs-hardware-test` issues (`#8`, `#11`, `#12`, `#16`) | Exclusive USB access (1 task at a time) | Coordinated strictly by the Lead Architect; verified on the physical controller and recorded back into `docs/mssc-hardware-reference.md`. |

@@ -2,6 +2,7 @@
 // Packaged as `OpenSWSC.app` by `scripts/bundle-app.sh` (ADR-0002, `LSUIElement = true`).
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

@@ -1,6 +1,7 @@
 // The buttons and switches of the schematic: `Button 1...6` with amber LEDs, `REC` with its red LED, the
 // `Zoom +/-` rocker, the thumb `Shift 1/2/3` cluster, and the 3-position profile switch.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

@@ -1,6 +1,7 @@
 // The Configuration Window: a permissions banner, a section sidebar, and the section roots.
 // Wave 6 work lives in `Views/<Area>/`; this file already wires every root view.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

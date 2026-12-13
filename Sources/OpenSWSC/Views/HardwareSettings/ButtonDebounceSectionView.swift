@@ -1,5 +1,6 @@
 // Button debounce controls: global `shiftDebounce` and per-button overrides for all 12 physical buttons.
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

@@ -2,6 +2,7 @@
 // Color language: teal = live hardware input, accent = what you are editing, amber = button LEDs,
 // red = the `REC` LED (both LED colors verified on the device, `docs/mssc-hardware-reference.md` §4.2).
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

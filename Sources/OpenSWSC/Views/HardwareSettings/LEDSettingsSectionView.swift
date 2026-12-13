@@ -1,5 +1,6 @@
 // LED policy, hardware blink cadence (`~13.6 ms/unit`), inline preview, hardware "Test Blink", and teardown settings.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

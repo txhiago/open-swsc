@@ -1,6 +1,7 @@
 // Synthetic `#Preview`s for Hardware Settings: pure local state only, no `AppModel`, `ProfileStore`, or USB access.
 
 #if DEBUG
+    import OpenSWSCCore
     import SwiftUI
     import SWSCKit
     import SWSCRuntime

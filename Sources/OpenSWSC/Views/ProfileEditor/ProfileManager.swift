@@ -2,6 +2,7 @@
 // and set the profile-wide options (default fallback profile, Base-layer fallback).
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 import UniformTypeIdentifiers

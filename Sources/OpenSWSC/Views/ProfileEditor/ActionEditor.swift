@@ -5,6 +5,7 @@
 // or an armed shortcut recorder) guard against the latest action type and never revert an explicit switch
 // or `Clear Binding`.
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

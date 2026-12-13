@@ -2,6 +2,7 @@
 // `AppModel`, so they never read `~/Library/Application Support/open-swsc` or open the controller.
 
 #if DEBUG
+    import OpenSWSCCore
     import SwiftUI
     import SWSCKit
 

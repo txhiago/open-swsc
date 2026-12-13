@@ -8,6 +8,7 @@
 // recording is cancelled with the Cancel button instead.
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

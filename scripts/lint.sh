@@ -177,7 +177,7 @@ allow_imports_only_in SwiftUI Sources/OpenSWSC
 allow_imports_only_in AppKit Sources/OpenSWSC Sources/SWSCRuntime/System
 forbid_imports "AppKit" Sources/SWSCKit Sources/SWSCRuntime/Lifecycle Sources/SWSCRuntime/Synthesis
 
-# Platform-independent app core (checked once the target exists).
+# Platform-independent app state behind the OpenSWSC UI.
 forbid_imports "IOKit CoreGraphics ApplicationServices ServiceManagement SwiftUI AppKit" Sources/OpenSWSCCore
 
 if [ "$boundary_violations" -eq 0 ]; then

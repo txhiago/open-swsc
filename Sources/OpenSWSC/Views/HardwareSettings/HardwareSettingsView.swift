@@ -1,6 +1,7 @@
 // Root of the Hardware Tuning, Button Debounce, LEDs & Blink, and Transport & Diagnostics settings (Issue #15).
 // Preserves the `HardwareSettingsView(model: AppModel)` initializer wired by `MainWindowView.swift`.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI
