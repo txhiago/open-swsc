@@ -2,6 +2,7 @@
 // the tuning thresholds of the edited layer's axis mode, and the live engaged directions.
 // Raw axes span `-512...511`: left/forward/counter-clockwise are negative (`docs/mssc-hardware-reference.md` §4.1).
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

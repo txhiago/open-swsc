@@ -5,6 +5,7 @@
 // rather than its array offset, so reordering or deleting a step never reuses another row's focus/recorder
 // state and a disappearing deleted row never resurrects itself on `.onDisappear`.
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

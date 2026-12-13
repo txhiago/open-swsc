@@ -2,6 +2,7 @@
 // `ProfileStore`, or USB device is involved.
 
 #if DEBUG
+    import OpenSWSCCore
     import SwiftUI
     import SWSCKit
     import SWSCRuntime

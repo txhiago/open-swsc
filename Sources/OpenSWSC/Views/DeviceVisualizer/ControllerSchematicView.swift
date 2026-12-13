@@ -3,6 +3,7 @@
 // floating puck, `Button 1...6` in two rows of three, thumb `Shift` buttons) in a layout that also fits
 // the narrow `HSplitView` pane.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

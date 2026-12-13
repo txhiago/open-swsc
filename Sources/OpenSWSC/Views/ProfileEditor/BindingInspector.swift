@@ -1,6 +1,7 @@
 // The binding inspector for the control selected in the visualizer (or in the picker here): a button's
 // label and action, or the puck's X/Y or twist axis mode, in the edited layer.
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

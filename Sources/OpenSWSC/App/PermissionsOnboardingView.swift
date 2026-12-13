@@ -1,6 +1,7 @@
 // Input Monitoring and Accessibility status, requests, and System Settings shortcuts.
 // Requests run only from a button press, never automatically.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

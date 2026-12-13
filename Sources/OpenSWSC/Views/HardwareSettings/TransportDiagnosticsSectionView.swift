@@ -1,6 +1,7 @@
 // HID transport open mode, auto-switch behavior, live device metadata, storage, and copyable diagnostics.
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

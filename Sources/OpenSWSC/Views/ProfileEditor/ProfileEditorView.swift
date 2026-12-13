@@ -9,6 +9,7 @@
 // profile by ID, so a text field that commits while disappearing (because another profile was chosen)
 // still saves to the profile it was editing, and a deleted profile is never re-created.
 
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

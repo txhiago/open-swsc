@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "SWSCKit", targets: ["SWSCKit"]),
         .library(name: "SWSCRuntime", targets: ["SWSCRuntime"]),
+        .library(name: "OpenSWSCCore", targets: ["OpenSWSCCore"]),
         .executable(name: "swsc-probe", targets: ["swsc-probe"]),
         .executable(name: "OpenSWSC", targets: ["OpenSWSC"]),
     ],
@@ -28,13 +29,17 @@ let package = Package(
                 .linkedFramework("ApplicationServices"),
             ]
         ),
+        .target(
+            name: "OpenSWSCCore",
+            dependencies: ["SWSCKit", "SWSCRuntime"]
+        ),
         .executableTarget(
             name: "swsc-probe",
             dependencies: ["SWSCKit"]
         ),
         .executableTarget(
             name: "OpenSWSC",
-            dependencies: ["SWSCKit", "SWSCRuntime"]
+            dependencies: ["SWSCKit", "SWSCRuntime", "OpenSWSCCore"]
         ),
         .testTarget(
             name: "SWSCKitTests",
@@ -43,6 +48,10 @@ let package = Package(
         .testTarget(
             name: "SWSCRuntimeTests",
             dependencies: ["SWSCRuntime", "SWSCKit"]
+        ),
+        .testTarget(
+            name: "OpenSWSCCoreTests",
+            dependencies: ["OpenSWSCCore", "SWSCRuntime", "SWSCKit"]
         ),
     ]
 )

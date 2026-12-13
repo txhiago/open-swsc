@@ -5,6 +5,7 @@
 // never observes `NSWorkspace` notifications here; frontmost-app monitoring belongs to `SWSCRuntime`.
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 import UniformTypeIdentifiers

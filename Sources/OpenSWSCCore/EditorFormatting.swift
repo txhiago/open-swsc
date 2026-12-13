@@ -1,15 +1,15 @@
-// Display names for keys, modifiers, actions, macro steps, and layers, used only by the profile editor.
+// Display names for keys, modifiers, actions, macro steps, and layers, used by the profile editor.
 
 import Foundation
 import SWSCKit
 
-enum EditorFormatting {
+public enum EditorFormatting {
     // MARK: Keys
 
     /// Modifiers in macOS display order (`fn ⌃ ⌥ ⇧ ⌘`).
-    static let modifierDisplayOrder: [KeyModifier] = [.function, .control, .option, .shift, .command]
+    public static let modifierDisplayOrder: [KeyModifier] = [.function, .control, .option, .shift, .command]
 
-    static func symbol(of modifier: KeyModifier) -> String {
+    public static func symbol(of modifier: KeyModifier) -> String {
         switch modifier {
         case .function: return "fn"
         case .control: return "⌃"
@@ -19,7 +19,7 @@ enum EditorFormatting {
         }
     }
 
-    static func name(of modifier: KeyModifier) -> String {
+    public static func name(of modifier: KeyModifier) -> String {
         switch modifier {
         case .function: return "Function"
         case .control: return "Control"
@@ -30,12 +30,12 @@ enum EditorFormatting {
     }
 
     /// The printed name of a macOS virtual key code on an ANSI layout, else `"Key <code>"`.
-    static func keyName(_ keyCode: UInt16) -> String {
+    public static func keyName(_ keyCode: UInt16) -> String {
         keyNames[keyCode] ?? "Key \(keyCode)"
     }
 
     /// A readable shortcut such as `"⌃⇧A"` or `"fn F5"`, generated from `keyCode` + `modifiers`.
-    static func displayHint(keyCode: UInt16, modifiers: [KeyModifier]) -> String {
+    public static func displayHint(keyCode: UInt16, modifiers: [KeyModifier]) -> String {
         let symbols = modifierDisplayOrder.filter(modifiers.contains).map(symbol(of:))
         let hasFunction = modifiers.contains(.function)
         let prefix = symbols.joined()
@@ -44,14 +44,14 @@ enum EditorFormatting {
     }
 
     /// A combo with a fresh `displayHint` and modifiers in canonical order.
-    static func combo(keyCode: UInt16, modifiers: [KeyModifier]) -> KeyCombo {
+    public static func combo(keyCode: UInt16, modifiers: [KeyModifier]) -> KeyCombo {
         let ordered = KeyModifier.allCases.filter(modifiers.contains)
         return KeyCombo(
             keyCode: keyCode, modifiers: ordered, displayHint: displayHint(keyCode: keyCode, modifiers: ordered))
     }
 
     /// The combo's `displayHint`, else a generated one.
-    static func text(for combo: KeyCombo) -> String {
+    public static func text(for combo: KeyCombo) -> String {
         if let hint = combo.displayHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
             return hint
         }
@@ -60,7 +60,7 @@ enum EditorFormatting {
 
     /// Keys for which macOS sets the Function flag on its own (arrows, F1...F20, navigation keys), so a
     /// recorded `.function` modifier on them does not mean the user held `fn`.
-    static let implicitFunctionKeyCodes: Set<UInt16> = [
+    public static let implicitFunctionKeyCodes: Set<UInt16> = [
         123, 124, 125, 126,  // arrows
         122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,  // F1...F12
         105, 107, 113, 106, 64, 79, 80, 90,  // F13...F20
@@ -87,7 +87,7 @@ enum EditorFormatting {
 
     // MARK: Actions
 
-    static func name(of button: MouseButton) -> String {
+    public static func name(of button: MouseButton) -> String {
         switch button {
         case .left: return "Left"
         case .right: return "Right"
@@ -97,7 +97,7 @@ enum EditorFormatting {
         }
     }
 
-    static func clickName(_ count: Int) -> String {
+    public static func clickName(_ count: Int) -> String {
         switch count {
         case ...1: return "Single"
         case 2: return "Double"
@@ -106,7 +106,7 @@ enum EditorFormatting {
     }
 
     /// A one-line summary such as `"Tap ⌘S"`, `"Double Left Click"`, or `"Macro: Build Order"`.
-    static func text(for action: Action) -> String {
+    public static func text(for action: Action) -> String {
         switch action {
         case .none: return "Unbound"
         case .disabled: return "Disabled"
@@ -121,7 +121,7 @@ enum EditorFormatting {
         }
     }
 
-    static func text(for step: MacroStep) -> String {
+    public static func text(for step: MacroStep) -> String {
         switch step {
         case let .keyTap(combo): return "Tap \(text(for: combo))"
         case let .keyDown(keyCode, modifiers): return "Press \(displayHint(keyCode: keyCode, modifiers: modifiers))"
@@ -134,7 +134,7 @@ enum EditorFormatting {
     // MARK: Layers
 
     /// `"Base"` or the pressed `Shift` buttons (`"Shift 1 + Shift 3"`).
-    static func describe(_ mask: ShiftMask) -> String {
+    public static func describe(_ mask: ShiftMask) -> String {
         guard mask != .base else { return "Base" }
         return [(ShiftMask.shift1, "Shift 1"), (.shift2, "Shift 2"), (.shift3, "Shift 3")]
             .filter { mask.contains($0.0) }
@@ -143,14 +143,14 @@ enum EditorFormatting {
     }
 
     /// A compact name for segmented pickers (`"Base"`, `"Shift 1"`, `"1+2"`).
-    static func shortName(_ mask: ShiftMask) -> String {
+    public static func shortName(_ mask: ShiftMask) -> String {
         guard mask != .base else { return "Base" }
         let bits = [(ShiftMask.shift1, "1"), (.shift2, "2"), (.shift3, "3")].filter { mask.contains($0.0) }.map(\.1)
         return bits.count == 1 ? "Shift \(bits[0])" : bits.joined(separator: "+")
     }
 
     /// `"Switch 2 · Shift 1"`.
-    static func describe(_ layer: LayerKey) -> String {
+    public static func describe(_ layer: LayerKey) -> String {
         "Switch \(layer.position.rawValue) · \(describe(layer.shiftMask))"
     }
 }

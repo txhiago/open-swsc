@@ -3,12 +3,12 @@
 // methods; they never talk to `ProfileStore` or `RuntimeCoordinator` directly.
 
 import Foundation
+import Observation
 import SWSCKit
 import SWSCRuntime
-import SwiftUI
 
 /// A control the user can select in the visualizer (`#13`) and edit in the inspector (`#14`).
-enum EditableControl: Hashable, Sendable {
+public enum EditableControl: Hashable, Sendable {
     /// One of the nine mappable buttons (`Button 1...6`, `Zoom +/-`, `REC`).
     case button(MappableButton)
     /// The puck's `X`/`Y` axes.
@@ -17,9 +17,10 @@ enum EditableControl: Hashable, Sendable {
     case puckRz
 
     /// Every editable control, in display order.
-    static let allCases: [EditableControl] = MappableButton.allCases.map(EditableControl.button) + [.puckXY, .puckRz]
+    public static let allCases: [EditableControl] =
+        MappableButton.allCases.map(EditableControl.button) + [.puckXY, .puckRz]
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case let .button(button):
             return button.physicalButton.displayName
@@ -32,14 +33,14 @@ enum EditableControl: Hashable, Sendable {
 }
 
 /// The sections of the Configuration Window.
-enum MainSection: String, CaseIterable, Identifiable, Hashable {
+public enum MainSection: String, CaseIterable, Identifiable, Hashable {
     case controls
     case hardware
     case permissions
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String {
+    public var title: String {
         switch self {
         case .controls: return "Controls & Profiles"
         case .hardware: return "Hardware & LEDs"
@@ -47,7 +48,7 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var systemImage: String {
+    public var systemImage: String {
         switch self {
         case .controls: return "gamecontroller"
         case .hardware: return "lightbulb"
@@ -70,61 +71,61 @@ enum MainSection: String, CaseIterable, Identifiable, Hashable {
 /// sets `lastStoreError`, and returns `nil` / `false`.
 @MainActor
 @Observable
-final class AppModel {
+public final class AppModel {
     // MARK: Shared state
 
     /// The latest runtime state.
-    private(set) var snapshot: RuntimeSnapshot
+    public private(set) var snapshot: RuntimeSnapshot
     /// Every valid profile, sorted like `ProfileStore.loadProfiles()` (name, then ID).
-    private(set) var profiles: [Profile]
+    public private(set) var profiles: [Profile]
     /// The global settings.
-    private(set) var settings: AppSettings
+    public private(set) var settings: AppSettings
 
     /// The section shown in the Configuration Window.
-    var selectedSection: MainSection = .controls
+    public var selectedSection: MainSection = .controls
     /// The profile being edited (not necessarily the active one).
-    private(set) var selectedProfileID: UUID?
+    public private(set) var selectedProfileID: UUID?
     /// The control focused in the visualizer and the inspector.
-    private(set) var selectedControl: EditableControl = .button(.button1)
+    public private(set) var selectedControl: EditableControl = .button(.button1)
     /// The switch position being edited when `followHardwareSwitch` is off.
-    var editingSwitchPosition: ProfileSwitchPosition = .position1
+    public var editingSwitchPosition: ProfileSwitchPosition = .position1
     /// The `Shift` layer being edited.
-    var editingShiftMask: ShiftMask = .base
+    public var editingShiftMask: ShiftMask = .base
     /// When `true`, the edited position follows the physical profile switch.
-    var followHardwareSwitch = true {
+    public var followHardwareSwitch = true {
         didSet {
             if followHardwareSwitch { editingSwitchPosition = snapshot.profileSwitchPosition }
         }
     }
 
     /// The last failed store operation, cleared by the next successful one.
-    var lastStoreError: String?
+    public var lastStoreError: String?
     /// Non-fatal problems found while loading (for example a profile file that could not be read).
-    private(set) var storeWarnings: [String] = []
+    public private(set) var storeWarnings: [String] = []
     /// Current Launch at Login registration state (`SMAppService.mainApp` via `LoginItemManager`).
-    private(set) var loginItemStatus: LoginItemStatus
+    public private(set) var loginItemStatus: LoginItemStatus
     /// The last Launch at Login registration/unregistration failure, if any.
-    private(set) var loginItemError: String?
+    public private(set) var loginItemError: String?
 
     // MARK: Derived state
 
     /// The profile being edited.
-    var selectedProfile: Profile? {
+    public var selectedProfile: Profile? {
         selectedProfileID.flatMap { id in profiles.first { $0.id == id } }
     }
 
     /// The switch position being edited: the hardware position while following it.
-    var effectiveEditingSwitchPosition: ProfileSwitchPosition {
+    public var effectiveEditingSwitchPosition: ProfileSwitchPosition {
         followHardwareSwitch ? snapshot.profileSwitchPosition : editingSwitchPosition
     }
 
     /// The layer being edited.
-    var editingLayer: LayerKey {
+    public var editingLayer: LayerKey {
         LayerKey(position: effectiveEditingSwitchPosition, shiftMask: editingShiftMask)
     }
 
     /// Where profiles and settings are stored.
-    var storeLocation: URL { store.rootDirectory }
+    public var storeLocation: URL { store.rootDirectory }
 
     // MARK: Dependencies
 
@@ -137,7 +138,7 @@ final class AppModel {
     ///   - store: Profile and settings persistence (defaults to `~/Library/Application Support/open-swsc/`).
     ///   - makeCoordinator: Builds the runtime for the loaded collection (defaults to the live runtime).
     ///   - loginItemManager: Wraps `SMAppService.mainApp` for Launch at Login (injectable for offline tests).
-    init(
+    public init(
         store: ProfileStore = ProfileStore(),
         makeCoordinator: (ProfileCollection) -> RuntimeCoordinator = { RuntimeCoordinator(collection: $0) },
         loginItemManager: any LoginItemManaging = LoginItemManager()
@@ -203,7 +204,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     /// Starts the runtime (frontmost-app and permission monitoring, controller connection).
-    func start() {
+    public func start() {
         guard !isShutDown else { return }
         coordinator.start()
         apply(coordinator.snapshot)
@@ -211,7 +212,7 @@ final class AppModel {
 
     /// Stops the runtime: releases every held output, cancels macros, turns the LEDs off (per
     /// `LEDSettings.turnOffLEDsOnQuitOrSleep`), and closes the controller. Idempotent; call before quitting.
-    func shutdown() {
+    public func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
         coordinator.stop()
@@ -221,12 +222,12 @@ final class AppModel {
     // MARK: Selection
 
     /// Focuses a control in the visualizer and the inspector.
-    func selectControl(_ control: EditableControl) {
+    public func selectControl(_ control: EditableControl) {
         selectedControl = control
     }
 
     /// Selects the profile to edit; an unknown ID is ignored.
-    func selectProfile(_ id: UUID?) {
+    public func selectProfile(_ id: UUID?) {
         guard let id else {
             selectedProfileID = nil
             return
@@ -239,7 +240,7 @@ final class AppModel {
 
     /// Creates, saves, and selects an empty profile.
     @discardableResult
-    func createProfile(name: String) -> Profile? {
+    public func createProfile(name: String) -> Profile? {
         guard let saved = persist(Profile(name: name)) else { return nil }
         selectedProfileID = saved.id
         return saved
@@ -247,7 +248,7 @@ final class AppModel {
 
     /// Instantiates, saves, and selects a curated built-in starter profile with a unique name.
     @discardableResult
-    func createProfile(from template: BuiltInProfileTemplate) -> Profile? {
+    public func createProfile(from template: BuiltInProfileTemplate) -> Profile? {
         let name = BuiltInProfiles.uniqueName(base: template.displayName, existingNames: profiles.map(\.name))
         guard let saved = persist(template.makeProfile(name: name)) else { return nil }
         selectedProfileID = saved.id
@@ -256,13 +257,13 @@ final class AppModel {
 
     /// Validates and saves a new or edited profile, then applies it live.
     @discardableResult
-    func saveProfile(_ profile: Profile) -> Bool {
+    public func saveProfile(_ profile: Profile) -> Bool {
         persist(profile) != nil
     }
 
     /// Saves and selects a copy of a profile under a new ID (`"<name> Copy"`).
     @discardableResult
-    func duplicateProfile(id: UUID) -> Profile? {
+    public func duplicateProfile(id: UUID) -> Profile? {
         guard var copy = profiles.first(where: { $0.id == id }) else {
             lastStoreError = "The profile to duplicate no longer exists."
             return nil
@@ -277,7 +278,7 @@ final class AppModel {
     /// Deletes a profile file. A pin or default that pointed to it is cleared, and another profile is
     /// selected. Deleting the last profile is allowed; the next launch creates a new `"Default"` profile.
     @discardableResult
-    func deleteProfile(id: UUID) -> Bool {
+    public func deleteProfile(id: UUID) -> Bool {
         do {
             try store.deleteProfile(id: id)
         } catch {
@@ -300,7 +301,7 @@ final class AppModel {
 
     /// Sets (or clears with `nil`) the profile used when no app-specific profile matches.
     @discardableResult
-    func setDefaultProfile(_ id: UUID?) -> Bool {
+    public func setDefaultProfile(_ id: UUID?) -> Bool {
         if let id, !profiles.contains(where: { $0.id == id }) {
             lastStoreError = "The selected default profile no longer exists."
             return false
@@ -312,7 +313,7 @@ final class AppModel {
 
     /// Imports a profile file (validated; see `ProfileImportConflictPolicy`), then selects it.
     @discardableResult
-    func importProfile(from url: URL, conflictPolicy: ProfileImportConflictPolicy = .assignNewID) -> Profile? {
+    public func importProfile(from url: URL, conflictPolicy: ProfileImportConflictPolicy = .assignNewID) -> Profile? {
         let imported: Profile
         do {
             imported = try store.importProfile(contentsOf: url, conflictPolicy: conflictPolicy)
@@ -328,7 +329,7 @@ final class AppModel {
 
     /// Exports a saved profile as portable JSON.
     @discardableResult
-    func exportProfile(id: UUID, to url: URL) -> Bool {
+    public func exportProfile(id: UUID, to url: URL) -> Bool {
         do {
             try store.exportProfile(id: id, to: url)
         } catch {
@@ -343,7 +344,7 @@ final class AppModel {
 
     /// Validates and saves the global settings, then applies them live.
     @discardableResult
-    func updateSettings(_ newSettings: AppSettings) -> Bool {
+    public func updateSettings(_ newSettings: AppSettings) -> Bool {
         do {
             try store.saveSettings(newSettings)
         } catch {
@@ -359,47 +360,47 @@ final class AppModel {
     // MARK: Runtime pass-throughs
 
     /// Pauses or resumes mapping (pausing releases everything and turns the LEDs off).
-    func setPaused(_ paused: Bool) {
+    public func setPaused(_ paused: Bool) {
         coordinator.setPaused(paused)
     }
 
-    func togglePaused() {
+    public func togglePaused() {
         coordinator.togglePaused()
     }
 
     /// Pins a profile (automatic switching off) or returns to automatic switching with `nil`.
     @discardableResult
-    func setManualProfilePin(_ id: UUID?) -> Bool {
+    public func setManualProfilePin(_ id: UUID?) -> Bool {
         coordinator.setManualProfilePin(id)
     }
 
-    func retryDeviceConnect() {
+    public func retryDeviceConnect() {
         coordinator.retryDeviceConnect()
     }
 
     /// Temporarily blinks every hardware LED with the configured blink cadence (no-op unless connected and active).
     @discardableResult
-    func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
+    public func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
         coordinator.startBlinkTest(duration: duration)
     }
 
     /// Stops an active hardware blink test early and restores normal LED indicators.
-    func stopBlinkTest() {
+    public func stopBlinkTest() {
         coordinator.stopBlinkTest()
     }
 
     /// Cancels an active on-the-fly `REC` macro recording session cleanly without overwriting any binding.
-    func cancelMacroRecording() {
+    public func cancelMacroRecording() {
         coordinator.cancelMacroRecording()
     }
 
     /// Dismisses the latest on-the-fly macro recording status notice.
-    func dismissMacroRecordingNotice() {
+    public func dismissMacroRecordingNotice() {
         coordinator.dismissMacroRecordingNotice()
     }
 
     /// Focuses the Configuration Window editor on a freshly recorded macro's profile, layer, and button.
-    func inspectRecordedMacro(target: MacroRecordingTarget) {
+    public func inspectRecordedMacro(target: MacroRecordingTarget) {
         if profiles.contains(where: { $0.id == target.profileID }) {
             selectedProfileID = target.profileID
         }
@@ -411,41 +412,43 @@ final class AppModel {
     }
 
     /// Re-checks both permissions without prompting (for example when the app becomes active).
-    func refreshPermissions() {
+    public func refreshPermissions() {
         guard !isShutDown else { return }
         coordinator.refreshPermissions()
     }
 
     /// Requests Input Monitoring; may show the macOS prompt. Call only from a user action.
-    func requestInputMonitoring() {
+    public func requestInputMonitoring() {
         coordinator.requestInputMonitoring()
     }
 
     /// Requests Accessibility; may show the macOS prompt. Call only from a user action.
-    func requestAccessibility() {
+    public func requestAccessibility() {
         coordinator.requestAccessibility()
     }
 
-    func openInputMonitoringSettings() {
+    public func openInputMonitoringSettings() {
         coordinator.openInputMonitoringSettings()
     }
 
-    func openAccessibilitySettings() {
+    public func openAccessibilitySettings() {
         coordinator.openAccessibilitySettings()
     }
 
     // MARK: Launch at Login
 
     /// Re-reads the current `SMAppService.mainApp` status without mutating system registration.
-    func refreshLoginItemStatus() {
+    public func refreshLoginItemStatus() {
         guard !isShutDown else { return }
         loginItemStatus = loginItemManager.refresh()
         loginItemError = loginItemManager.lastError?.description
     }
 
     /// Registers or unregisters OpenSWSC as a macOS login item and persists `settings.launchAtLogin`.
+    /// Returns `false` without touching the registration after `shutdown()`.
     @discardableResult
-    func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+    public func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+        guard !isShutDown else { return false }
         let succeeded = loginItemManager.setEnabled(enabled)
         loginItemStatus = loginItemManager.status
         loginItemError = loginItemManager.lastError?.description
@@ -460,14 +463,14 @@ final class AppModel {
 
     /// Opens System Settings > General > Login Items.
     @discardableResult
-    func openLoginItemsSettings() -> Bool {
+    public func openLoginItemsSettings() -> Bool {
         loginItemManager.openLoginItemsSettings()
     }
 
     // MARK: Diagnostics
 
     /// A plain-text report for bug reports (no profile contents).
-    func diagnosticSummary() -> String {
+    public func diagnosticSummary() -> String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "unbundled"
         let build = info?["CFBundleVersion"] as? String ?? "-"
@@ -507,7 +510,7 @@ final class AppModel {
     // MARK: Display helpers
 
     /// A short connection description for status lines.
-    static func describe(_ state: DeviceSessionState) -> String {
+    public static func describe(_ state: DeviceSessionState) -> String {
         switch state {
         case .stopped:
             return "Stopped"
@@ -521,7 +524,7 @@ final class AppModel {
     }
 
     /// Why the active profile was chosen, for status lines.
-    static func describe(_ reason: ProfileResolutionReason) -> String {
+    public static func describe(_ reason: ProfileResolutionReason) -> String {
         switch reason {
         case .manualPin: return "pinned"
         case .preservedForSelfApp: return "kept while OpenSWSC is in front"
@@ -533,7 +536,7 @@ final class AppModel {
     }
 
     /// `"Base"` or the pressed `Shift` buttons (for example `"Shift 1 + Shift 3"`).
-    static func describe(_ mask: ShiftMask) -> String {
+    public static func describe(_ mask: ShiftMask) -> String {
         guard mask != .base else { return "Base" }
         let names = [(ShiftMask.shift1, "Shift 1"), (.shift2, "Shift 2"), (.shift3, "Shift 3")]
             .filter { mask.contains($0.0) }
@@ -542,7 +545,7 @@ final class AppModel {
     }
 
     /// Short description of the on-the-fly `REC` recording phase for diagnostics.
-    static func describe(_ phase: MacroRecordingPhase) -> String {
+    public static func describe(_ phase: MacroRecordingPhase) -> String {
         switch phase {
         case .idle:
             return "idle"

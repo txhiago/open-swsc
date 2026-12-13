@@ -1,6 +1,7 @@
 // The Menu Bar menu: live status, pause, the quick profile picker, permissions, and quit.
 
 import AppKit
+import OpenSWSCCore
 import SWSCKit
 import SWSCRuntime
 import SwiftUI

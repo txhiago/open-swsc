@@ -1,6 +1,7 @@
 // The edited layer: profile switch position (or following the physical switch) and the Shift layer,
 // including the optional multi-Shift combinations of ADR-0003.
 
+import OpenSWSCCore
 import SWSCKit
 import SwiftUI
 

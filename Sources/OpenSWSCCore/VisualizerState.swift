@@ -7,9 +7,9 @@ import SWSCKit
 import SWSCRuntime
 
 /// Everything the schematic draws, computed once per render from `AppModel` (or synthetic preview data).
-struct VisualizerState: Equatable {
+public struct VisualizerState: Equatable {
     /// Where the LED states shown on the schematic come from.
-    enum LEDSource: Equatable {
+    public enum LEDSource: Equatable {
         /// The controller's LEDs (`appliedLEDs`, else `desiredLEDs`).
         case live
         /// `LEDPolicyEvaluator` applied to the edited profile and layer (no controller attached).
@@ -17,30 +17,30 @@ struct VisualizerState: Equatable {
     }
 
     /// The live runtime state.
-    let snapshot: RuntimeSnapshot
+    public let snapshot: RuntimeSnapshot
     /// The edited profile's name, or `nil` when no profile exists.
-    let profileName: String?
+    public let profileName: String?
     /// `true` when the edited profile is the one the runtime is using.
-    let isEditingActiveProfile: Bool
+    public let isEditingActiveProfile: Bool
     /// The layer whose bindings the schematic shows.
-    let editingLayer: LayerKey
+    public let editingLayer: LayerKey
     /// `true` while the edited switch position follows the physical switch.
-    let followsHardwareSwitch: Bool
+    public let followsHardwareSwitch: Bool
     /// The control focused in the visualizer and the editor.
-    let selectedControl: EditableControl
+    public let selectedControl: EditableControl
     /// The binding of every mappable button in `editingLayer`.
-    let bindings: [MappableButton: BindingSummary]
+    public let bindings: [MappableButton: BindingSummary]
     /// The axis configuration in effect for `editingLayer` (honors `fallbackToBaseLayer`).
-    let axes: AxisConfig
+    public let axes: AxisConfig
     /// The tuning in effect for the edited profile.
-    let tuning: HardwareTuning
+    public let tuning: HardwareTuning
     /// The mode of all 7 LED slots (index = slot; `0...5` amber buttons, `6` red `REC`).
-    let ledModes: [LEDMode]
-    let ledSource: LEDSource
+    public let ledModes: [LEDMode]
+    public let ledSource: LEDSource
     /// The `fastBlink` cadence.
-    let blinkCadence: BlinkCadence
+    public let blinkCadence: BlinkCadence
 
-    init(
+    public init(
         snapshot: RuntimeSnapshot,
         profile: Profile?,
         settings: AppSettings,
@@ -82,49 +82,49 @@ struct VisualizerState: Equatable {
 
     // MARK: Derived
 
-    var isConnected: Bool { snapshot.isConnected }
+    public var isConnected: Bool { snapshot.isConnected }
 
     /// `true` when a controller is attached and the editor shows another profile or layer than the live one.
-    var editingDiffersFromLive: Bool {
+    public var editingDiffersFromLive: Bool {
         isConnected && (!isEditingActiveProfile || editingLayer != snapshot.activeLayer)
     }
 
-    func binding(of button: MappableButton) -> BindingSummary {
+    public func binding(of button: MappableButton) -> BindingSummary {
         bindings[button] ?? BindingSummary(text: "Unbound", source: .unbound)
     }
 
     /// The LED mode of a button with an LED (`Button 1...6`, `REC`), else `nil`.
-    func ledMode(of button: MappableButton) -> LEDMode? {
+    public func ledMode(of button: MappableButton) -> LEDMode? {
         let slot: Int? = button == .rec ? HardwareConstants.recLEDSlot : LEDPolicyEvaluator.slot(for: button)
         guard let slot, ledModes.indices.contains(slot) else { return nil }
         return ledModes[slot]
     }
 
-    func isPressed(_ button: PhysicalButton) -> Bool {
+    public func isPressed(_ button: PhysicalButton) -> Bool {
         snapshot.pressedButtons.contains(button)
     }
 
-    func isSelected(_ control: EditableControl) -> Bool {
+    public func isSelected(_ control: EditableControl) -> Bool {
         selectedControl == control
     }
 
-    var isPuckXYDeflected: Bool { snapshot.rawPuck.x != 0 || snapshot.rawPuck.y != 0 }
-    var isPuckRzDeflected: Bool { snapshot.rawPuck.rz != 0 }
+    public var isPuckXYDeflected: Bool { snapshot.rawPuck.x != 0 || snapshot.rawPuck.y != 0 }
+    public var isPuckRzDeflected: Bool { snapshot.rawPuck.rz != 0 }
 }
 
 // MARK: - LED blink cadence
 
 /// The hardware `fastBlink` cadence (Feature Report ID `2`, ~13.6 ms per unit).
-struct BlinkCadence: Equatable {
-    let onSeconds: Double
-    let offSeconds: Double
+public struct BlinkCadence: Equatable {
+    public let onSeconds: Double
+    public let offSeconds: Double
 
-    init(onSeconds: Double, offSeconds: Double) {
+    public init(onSeconds: Double, offSeconds: Double) {
         self.onSeconds = max(onSeconds, 0.02)
         self.offSeconds = max(offSeconds, 0.02)
     }
 
-    init(_ report: BlinkTimingReport) {
+    public init(_ report: BlinkTimingReport) {
         self.init(
             onSeconds: report.approximateOnMilliseconds / 1000,
             offSeconds: report.approximateOffMilliseconds / 1000
@@ -133,7 +133,7 @@ struct BlinkCadence: Equatable {
 
     /// The lamp brightness (`0...1`) at `date`, with short soft edges. Every LED shares the same clock, so
     /// blinking LEDs stay in phase like on the device.
-    func intensity(at date: Date) -> Double {
+    public func intensity(at date: Date) -> Double {
         let cycle = onSeconds + offSeconds
         let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
         guard phase < onSeconds else { return 0 }
@@ -141,7 +141,7 @@ struct BlinkCadence: Equatable {
         return min(1, min(phase, onSeconds - phase) / ramp)
     }
 
-    var accessibilityDescription: String {
+    public var accessibilityDescription: String {
         "\(Int((onSeconds * 1000).rounded())) ms on, \(Int((offSeconds * 1000).rounded())) ms off"
     }
 }
@@ -149,7 +149,7 @@ struct BlinkCadence: Equatable {
 // MARK: - Button binding summaries
 
 /// Where a button's binding in the edited layer comes from.
-enum BindingSource: Equatable {
+public enum BindingSource: Equatable {
     /// Bound in the edited layer itself.
     case own
     /// Unbound in this shifted layer and inherited from the same switch position's base layer.
@@ -161,11 +161,16 @@ enum BindingSource: Equatable {
 }
 
 /// A short, display-ready description of one button's binding in one layer.
-struct BindingSummary: Equatable {
-    let text: String
-    let source: BindingSource
+public struct BindingSummary: Equatable {
+    public let text: String
+    public let source: BindingSource
 
-    var accessibilityDescription: String {
+    public init(text: String, source: BindingSource) {
+        self.text = text
+        self.source = source
+    }
+
+    public var accessibilityDescription: String {
         switch source {
         case .own: return "Bound to \(text)"
         case .baseFallback: return "Uses the base layer: \(text)"
@@ -175,7 +180,7 @@ struct BindingSummary: Equatable {
     }
 
     /// The binding of `button` in `layer`, resolved like the mapping engine (`LayerResolver`).
-    static func resolve(_ button: MappableButton, in layer: LayerKey, profile: Profile?) -> BindingSummary {
+    public static func resolve(_ button: MappableButton, in layer: LayerKey, profile: Profile?) -> BindingSummary {
         guard let profile else { return BindingSummary(text: "No profile", source: .unbound) }
         let own = profile.layers[layer]?.buttons[button]
         switch own?.action ?? .none {
@@ -210,8 +215,8 @@ struct BindingSummary: Equatable {
 // MARK: - Action and axis descriptions
 
 /// Compact, human-readable descriptions of actions and axis modes for the schematic.
-enum ActionSummary {
-    static func text(for action: Action) -> String {
+public enum ActionSummary {
+    public static func text(for action: Action) -> String {
         switch action {
         case .none:
             return "Unbound"
@@ -238,7 +243,7 @@ enum ActionSummary {
     }
 
     /// `displayHint` when present, else modifier symbols (`⌃⌥⇧⌘`) and the key name.
-    static func text(for combo: KeyCombo) -> String {
+    public static func text(for combo: KeyCombo) -> String {
         if let hint = combo.displayHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
             return hint
         }
@@ -247,7 +252,7 @@ enum ActionSummary {
         return symbols + keyName(combo.keyCode)
     }
 
-    static func symbol(of modifier: KeyModifier) -> String {
+    public static func symbol(of modifier: KeyModifier) -> String {
         switch modifier {
         case .control: return "⌃"
         case .option: return "⌥"
@@ -257,7 +262,7 @@ enum ActionSummary {
         }
     }
 
-    static func name(of button: MouseButton) -> String {
+    public static func name(of button: MouseButton) -> String {
         switch button {
         case .left: return "Left"
         case .right: return "Right"
@@ -268,7 +273,7 @@ enum ActionSummary {
     }
 
     /// The printed name of a macOS virtual key code (ANSI layout), else `"Key <code>"`.
-    static func keyName(_ keyCode: UInt16) -> String {
+    public static func keyName(_ keyCode: UInt16) -> String {
         keyNames[keyCode] ?? "Key \(keyCode)"
     }
 
@@ -283,7 +288,7 @@ enum ActionSummary {
         123: "←", 124: "→", 125: "↓", 126: "↑",
     ]
 
-    static func modeName(of binding: PuckXYBinding) -> String {
+    public static func modeName(of binding: PuckXYBinding) -> String {
         switch binding {
         case .disabled: return "Off"
         case .discreteDirections: return "Directions"
@@ -292,7 +297,7 @@ enum ActionSummary {
         }
     }
 
-    static func modeName(of binding: TwistBinding) -> String {
+    public static func modeName(of binding: TwistBinding) -> String {
         switch binding {
         case .disabled: return "Off"
         case .discreteDirections: return "Directions"
@@ -300,7 +305,7 @@ enum ActionSummary {
         }
     }
 
-    static func describe(_ mode: LEDMode) -> String {
+    public static func describe(_ mode: LEDMode) -> String {
         switch mode {
         case .off: return "off"
         case .solid: return "on"
@@ -309,7 +314,7 @@ enum ActionSummary {
     }
 
     /// `"Base"`, `"Shift 1"`, or `"Shift 1 + Shift 3"`.
-    static func describe(_ mask: ShiftMask) -> String {
+    public static func describe(_ mask: ShiftMask) -> String {
         let names = [(ShiftMask.shift1, "Shift 1"), (.shift2, "Shift 2"), (.shift3, "Shift 3")]
             .filter { mask.contains($0.0) }
             .map(\.1)
@@ -317,7 +322,7 @@ enum ActionSummary {
     }
 
     /// `"Switch 2 · Shift 1"`.
-    static func describe(_ layer: LayerKey) -> String {
+    public static func describe(_ layer: LayerKey) -> String {
         "Switch \(layer.position.rawValue) · \(describe(layer.shiftMask))"
     }
 }
