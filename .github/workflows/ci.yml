@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-lint-test:
+    name: Lint, build, test, and coverage
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+          swift format --version || echo "swift format: not available"
+
+      - name: Install SwiftLint
+        run: |
+          command -v swiftlint >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install swiftlint
+          swiftlint version
+
+      - name: Lint
+        run: /bin/bash ./scripts/lint.sh --ci
+
+      - name: Build with tests (warnings as errors)
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+      - name: Test and check line coverage (>= 85%)
+        run: /bin/bash ./scripts/check-coverage.sh --min-coverage 85
+
+      - name: Release build and ad-hoc app bundle
+        run: |
+          swift build -c release --product OpenSWSC -Xswiftc -warnings-as-errors
+          /bin/bash ./scripts/bundle-app.sh --release --output "$RUNNER_TEMP/ci-bundle"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/ci-bundle/OpenSWSC.app"
