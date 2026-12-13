@@ -9,11 +9,11 @@ How to build, sign, package, notarize, and publish **OpenSWSC** (`OpenSWSC.app`)
 - Standard macOS system tools (all preinstalled under `/usr/bin` and `/usr/sbin`): `codesign`, `plutil`, `ditto`, `diskutil`/`hdiutil`, `iconutil`, `shasum`, and `xcrun` (`notarytool` / `stapler` for notarized releases).
 - No external Swift packages, Homebrew dependencies, or `.xcodeproj` files are required.
 
-Before cutting a release, verify the offline test suite passes with zero warnings:
+Before cutting a release, verify the offline test suite passes with zero warnings and the coverage gate holds:
 
 ```sh
-swift build --build-tests
-swift test
+swift build --build-tests -Xswiftc -warnings-as-errors
+./scripts/check-coverage.sh --min-coverage 85
 ```
 
 > With Command Line Tools only (no Xcode), pass the Swift Testing macro plugin explicitly if needed:
@@ -174,22 +174,76 @@ open /tmp/openswsc-icon-preview
 rm -rf /tmp/openswsc-icon-preview
 ```
 
-## 7. GitHub Release Publishing Checklist
+## 7. GitHub Actions CI and Automated Releases
+
+Both workflows run on GitHub-hosted `macos-15` runners and need no Apple Developer account.
+
+### 7.1 Continuous Integration (`.github/workflows/ci.yml`)
+
+Runs on every pull request to `main`, every push to `main`, and on demand (`workflow_dispatch`). One job (`build-lint-test`, 30-minute timeout, read-only token) runs:
+
+1. `./scripts/lint.sh --ci` (import boundaries, `bash -n`, `plutil -lint`, `swift format lint --strict`, `swiftlint lint --strict`; SwiftLint is installed with Homebrew when the runner lacks it).
+2. `swift build --build-tests -Xswiftc -warnings-as-errors`.
+3. `./scripts/check-coverage.sh --min-coverage 85`: runs `swift test --enable-code-coverage`, exports line coverage for every `.xctest` bundle with `xcrun llvm-cov export --summary-only` (Swift 6.0–6.2 builds one combined bundle, Swift 6.4 one per test target), and fails unless `SWSCKit`, `SWSCRuntime`, `OpenSWSCCore`, and their aggregate each reach 85% line coverage. The Markdown table is added to the job summary.
+4. `swift build -c release --product OpenSWSC -Xswiftc -warnings-as-errors`, `./scripts/bundle-app.sh --release`, and `codesign --verify --deep --strict` on the bundle.
+
+Runs on the same branch cancel each other, except on `main`. Run the same checks locally with the commands above; `./scripts/check-coverage.sh --skip-test` re-checks the last coverage data without running the tests again.
+
+### 7.2 Automated Releases (`.github/workflows/release.yml`)
+
+| Trigger | Version | Universal | Publishes a GitHub Release |
+| --- | --- | --- | --- |
+| Push a `v*` tag (`git push origin v1.0.0`) | Tag without the leading `v` | Always | Always; a version with a `-` suffix (`v1.0.0-beta.1`) is a prerelease |
+| Manual run (**Actions > Release > Run workflow**) | `version` input, else `<Info.plist version>-dev.<short-sha>` | `universal` input (default on) | Only with `publish_release`; `prerelease` marks it as a prerelease, and any `-` suffix always does |
+
+The job (45-minute timeout, `contents: write`) then:
+
+1. Runs the same quality gate as CI (lint, warnings-as-errors build, tests with the 85% coverage gate) before packaging anything.
+2. Validates the version (`MAJOR.MINOR.PATCH` with an optional `-prerelease` suffix) and runs `./scripts/release.sh --ad-hoc [--universal] --version <version> --output dist`. The build number is the commit count, so the checkout fetches the full history.
+3. Verifies the artifacts with `./scripts/verify-release.sh [--universal] dist`: `codesign --verify --deep --strict`, `lipo` (`arm64` + `x86_64`), `hdiutil verify`, a read-only mount that checks `OpenSWSC.app` and the `/Applications` symlink, `unzip -tqq`, and `shasum -a 256 -c`.
+4. Uploads the `.dmg`, `.zip`, and `.sha256` as workflow artifacts (kept 30 days) and lists them with their checksums in the job summary.
+5. When publishing, creates or updates the GitHub Release `v<version>` with `gh release` (authenticated with the workflow's `GITHUB_TOKEN`), attaches the three files, and writes release notes with install, Gatekeeper, and permission instructions plus GitHub's generated changelog. A manual run creates the tag on the commit it built.
+
+A manual run without `publish_release` is a dry run: download the artifacts from the run page to test them.
+
+### 7.3 Installing an Ad-Hoc Signed Release
+
+Release builds are ad-hoc signed and not notarized, so Gatekeeper blocks the first launch of a downloaded copy:
+
+1. Check the download: `shasum -a 256 -c OpenSWSC-<version>-universal.sha256`.
+2. Open the `.dmg` and drag **OpenSWSC** to **Applications**.
+3. Open OpenSWSC once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. Alternatively, remove the quarantine flag: `xattr -dr com.apple.quarantine /Applications/OpenSWSC.app`.
+4. Grant **Input Monitoring** and **Accessibility** ([user guide, Section 3](user-guide.md#3-macos-privacy-permissions)). Each ad-hoc build has a new signature, so after an upgrade turn OpenSWSC off and on again (or remove and re-add it) in both lists ([Section 3](#3-keeping-macos-tcc-permissions-stable-across-local-rebuilds)).
+
+### 7.4 Upgrading to Developer ID Signing and Notarization
+
+The release workflow is ready for signed and notarized builds without a rewrite. Once an Apple Developer account is available:
+
+1. Add repository secrets (**Settings > Secrets and variables > Actions**): the Developer ID Application certificate (`.p12`, base64-encoded) and its password, `SWSC_CODESIGN_IDENTITY`, `SWSC_APPLE_ID`, `SWSC_TEAM_ID`, and `SWSC_APPLE_APP_PASSWORD`.
+2. Add a step before **Package release artifacts** that imports the certificate into a temporary keychain.
+3. In **Package release artifacts**, pass the secrets through `env:` and replace `--ad-hoc` with `--notarize`, as shown in the comment in `release.yml`. `scripts/release.sh` then enables the hardened runtime, notarizes, and staples ([Section 5](#5-developer-id-signing-and-apple-notarization)).
+4. Update the release notes to drop the Gatekeeper workaround.
+
+Never commit identities, Apple IDs, Team IDs, or passwords; keep them in secrets only.
+
+## 8. GitHub Release Publishing Checklist
 
 Before publishing a tagged GitHub Release on `txhiago/open-swsc`:
 
-1. **Offline CI & verification:** `swift build --build-tests`, `swift test`, and `swift build -c release` pass with zero warnings on `main`.
+1. **Offline CI & verification:** the `CI` workflow is green on `main` (lint, warnings-as-errors build, tests with the 85% coverage gate, release bundle check).
 2. **Physical hardware smoke test (Strategic Commander `045e:0033`):**
    - Launch `OpenSWSC.app` from `/Applications` and verify background HID input while another app is frontmost.
    - Verify profile switch positions (`1`/`2`/`3`), `Shift` layers, puck deadzone/curves, amber button LEDs (`1`–`6`), blink cadence, and clean LED-off on sleep/quit.
    - Verify end-to-end on-the-fly `REC` macro recording (`REC` -> red LED fast-blink -> target button -> keystrokes -> `REC` saves -> immediate playback).
    - Verify Launch at Login (`SMAppService`) toggle and permissions onboarding flow.
-3. **Tag & package:**
+3. **Tag:** push the tag; the `Release` workflow builds, verifies, and publishes the universal ad-hoc signed `.dmg`, `.zip`, and `.sha256` ([Section 7.2](#72-automated-releases-githubworkflowsreleaseyml)):
    ```sh
    git tag -a v1.0.0 -m "OpenSWSC 1.0.0"
    git push origin v1.0.0
+   ```
+4. **Check the release:** confirm the workflow is green and the GitHub Release has the three files and the install notes. For a Developer ID signed and notarized release before the workflow is upgraded ([Section 7.4](#74-upgrading-to-developer-id-signing-and-notarization)), build it locally instead:
+   ```sh
    SWSC_CODESIGN_IDENTITY="Developer ID Application: ..." \
    SWSC_NOTARY_PROFILE="openswsc-notary" \
      ./scripts/release.sh --universal --notarize
    ```
-4. **Publish:** Create a GitHub Release for `v1.0.0`, attach `OpenSWSC-1.0.0-universal.dmg`, `OpenSWSC-1.0.0-universal.zip`, and `OpenSWSC-1.0.0-universal.sha256`, and include release notes + macOS 14+ requirements.

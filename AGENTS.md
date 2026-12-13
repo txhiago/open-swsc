@@ -37,7 +37,7 @@ The goal is to restore and modernize the capabilities of the original Microsoft 
 | [`README.md`](README.md) | Public overview, goals, status, build/test/packaging commands, `swsc-probe` usage, and links to project docs. |
 | [`AGENTS.md`](AGENTS.md) | Operating rules, workflow conventions, and context entry point for AI agents. |
 | [`docs/user-guide.md`](docs/user-guide.md) | End-user guide covering installation, macOS Input Monitoring & Accessibility permissions, profiles, Shift layers, hardware calibration, LEDs, and on-the-fly `REC` recording. |
-| [`docs/release-and-signing.md`](docs/release-and-signing.md) | Build, local TCC-stable signing, release `.dmg`/`.zip` packaging (`scripts/release.sh`), Developer ID signing, Apple notarization, and icon regeneration guide. |
+| [`docs/release-and-signing.md`](docs/release-and-signing.md) | Build, local TCC-stable signing, release `.dmg`/`.zip` packaging (`scripts/release.sh`), Developer ID signing, Apple notarization, icon regeneration, and the GitHub Actions CI and release workflows. |
 | [`docs/mssc-hardware-reference.md`](docs/mssc-hardware-reference.md) | Hardware specifications, live-captured USB HID descriptor, report layouts, macOS IOKit behavior, and the verified empirical results (with captured frames) for the MSSC/SWSC. |
 | [`docs/architecture.md`](docs/architecture.md) | System architecture for Stages 3–6: target boundaries, Swift 6 concurrency model, runtime data flow, safety invariants, macOS permissions, and testing strategy. |
 | [`docs/profile-schema.md`](docs/profile-schema.md) | Profile, binding, action, macro, and hardware-tuning JSON Schema v1 specification and validation invariants. |
@@ -83,7 +83,8 @@ The repository is a Swift Package (`Package.swift`) with scripted `.app` and rel
 | `Sources/OpenSWSCCore/` | `OpenSWSCCore` (library) | Built | Platform-independent app state behind the UI: `@Observable` `AppModel` (with `EditableControl` and `MainSection`), `VisualizerState`, `HardwareSettingsModel`, `ProfileEdits`, and `EditorFormatting`. Imports only `Foundation`, `Observation`, `SWSCKit`, and `SWSCRuntime`. |
 | `Sources/OpenSWSC/` | `OpenSWSC` (executable) | Built | Native SwiftUI Menu Bar app (`MenuBarExtra` with custom monochrome template icons) and its views: live controller visualizer, profile/binding/macro editor, hardware tuning & LED settings, and permissions onboarding. State and formatting live in `OpenSWSCCore`. |
 | `Sources/swsc-probe/` | `swsc-probe` (executable) | Built | CLI entry point, run-loop/signal/stdin helpers, and the `info`, `monitor`, `deadzone`, `led`, `blink` commands. |
-| `Packaging/OpenSWSC/` & `scripts/` | Packaging | Built | `Info.plist`, `AppIcon.icns`, reproducible icon generator (`scripts/generate-app-icon.swift`), `.app` bundle assembler (`scripts/bundle-app.sh`), and `.dmg`/`.zip`/notarization release script (`scripts/release.sh`). |
+| `Packaging/OpenSWSC/` & `scripts/` | Packaging | Built | `Info.plist`, `AppIcon.icns`, reproducible icon generator (`scripts/generate-app-icon.swift`), `.app` bundle assembler (`scripts/bundle-app.sh`), `.dmg`/`.zip`/notarization release script (`scripts/release.sh`), release artifact verifier (`scripts/verify-release.sh`), lint gate (`scripts/lint.sh`), and line coverage gate (`scripts/check-coverage.sh`). |
+| `.github/workflows/` | CI / Release | Built | `ci.yml`: lint, warnings-as-errors build, tests with the >= 85% line coverage gate, and release bundle check on pull requests and pushes to `main` (`macos-15`). `release.yml`: on `v*` tags or manual runs, the same gate, then a universal ad-hoc signed `.dmg`/`.zip`/`.sha256`, verified, uploaded, and published as a GitHub Release. See [`docs/release-and-signing.md`](docs/release-and-signing.md#7-github-actions-ci-and-automated-releases). |
 | `Tests/SWSCKitTests/` | `SWSCKitTests` | Built | Offline Swift Testing suites with byte-level fixtures for every report, CLI parser, profiles, built-in templates, mapping engine, and macro recording state machine. `CapturedHardwareFixturesTests.swift` holds frames captured verbatim from the real device. |
 | `Tests/SWSCRuntimeTests/` | `SWSCRuntimeTests` | Built | Offline Swift Testing suites using fake transport, fake `CGEvent` sink, fake global key recorder, and injected clocks (never touches USB hardware or posts real OS events). |
 | `Tests/OpenSWSCCoreTests/` | `OpenSWSCCoreTests` | Built | Offline Swift Testing suites for `AppModel` (temporary-directory `ProfileStore`, fake runtime, fake login item manager, manual scheduler) and the pure visualizer, settings, profile edit, and editor formatting helpers. Never launches the app, touches `~/Library/Application Support`, calls `SMAppService`, or triggers TCC prompts. |
@@ -93,13 +94,17 @@ The repository is a Swift Package (`Package.swift`) with scripted `.app` and rel
 ```sh
 swift build
 swift test
+./scripts/check-coverage.sh          # tests + >= 85% line coverage per library target (CI gate)
 swift run swsc-probe --help
 ./scripts/bundle-app.sh
 ./scripts/release.sh --ad-hoc
+./scripts/verify-release.sh dist     # verify release artifacts (add --universal for fat binaries)
 ./scripts/lint.sh
 ```
 
 With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing` (see `README.md`). Tests use **Swift Testing** (`import Testing`), not XCTest. `swift test --filter OpenSWSCCoreTests` runs only the app-state suites.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `./scripts/lint.sh --ci`, `swift build --build-tests -Xswiftc -warnings-as-errors`, `./scripts/check-coverage.sh --min-coverage 85`, and a release bundle + `codesign --verify` check on every pull request. Every pull request must keep it green: `SWSCKit`, `SWSCRuntime`, `OpenSWSCCore`, and their aggregate each need >= 85% line coverage, so add tests with new code. Releases come from [`.github/workflows/release.yml`](.github/workflows/release.yml) (`v*` tag push or manual run).
 
 ### Lint & Formatting
 

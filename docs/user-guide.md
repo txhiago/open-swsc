@@ -19,7 +19,7 @@
    - Look for the Strategic Commander silhouette icon in your macOS **Menu Bar** (top right of the screen).
    - Because OpenSWSC is a Menu Bar utility (`LSUIElement`), it stays out of your Dock until you open **Open Configuration…**.
 
-> **Ad-hoc / locally built copies:** If you run an unsigned or ad-hoc build downloaded from outside the App Store, macOS Gatekeeper may ask you to confirm launching it in *System Settings > Privacy & Security*. For Developer ID signing and notarization details, see [`docs/release-and-signing.md`](release-and-signing.md).
+> **Ad-hoc signed releases:** GitHub Release builds are ad-hoc signed and not notarized, so macOS Gatekeeper blocks the first launch. Open OpenSWSC once, then click **Open Anyway** in *System Settings > Privacy & Security* (or run `xattr -dr com.apple.quarantine /Applications/OpenSWSC.app` in Terminal). Each ad-hoc build has a new signature, so after an upgrade you may need to turn OpenSWSC off and on again under **Input Monitoring** and **Accessibility** ([Section 3](#3-macos-privacy-permissions)). For Developer ID signing and notarization details, see [`docs/release-and-signing.md`](release-and-signing.md).
 
 ### Option B: Building from Source
 
