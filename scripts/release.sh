@@ -181,15 +181,21 @@ bundle_args=(
     --build-number "$build_number"
     --output "$output_dir"
 )
+hardened_runtime="0"
 if [[ "$universal" == "1" ]]; then
     bundle_args+=(--universal)
 fi
 if [[ "$identity" != "-" ]]; then
+    hardened_runtime="1"
     bundle_args+=(--hardened-runtime)
 fi
 
 echo "==> Packaging $PRODUCT $version ($build_number) [$arch_tag]"
-SWSC_CODESIGN_IDENTITY="$identity" "$repo_root/scripts/bundle-app.sh" "${bundle_args[@]}"
+# Pass every bundle-app.sh setting explicitly so ambient SWSC_* variables cannot change a release build.
+SWSC_CODESIGN_IDENTITY="$identity" \
+    SWSC_UNIVERSAL="$universal" \
+    SWSC_HARDENED_RUNTIME="$hardened_runtime" \
+    "$repo_root/scripts/bundle-app.sh" "${bundle_args[@]}"
 
 create_zip() {
     rm -f "$zip_path"

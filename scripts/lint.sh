@@ -90,13 +90,14 @@ boundary_violations=0
 reported_imports=$'\n'
 
 # Prints `file:line:text` for every Swift import of module $2 under directory $1 (including submodules such as
-# `IOKit.hid`, attributed imports such as `@preconcurrency import`, and scoped imports such as `import class`).
+# `IOKit.hid`, attributed imports such as `@preconcurrency import`, access-level imports such as `public import`
+# (SE-0409), and scoped imports such as `import class`).
 find_imports() {
     local dir="$1"
     local module="$2"
     [ -d "$dir" ] || return 0
     grep -rnE --include='*.swift' \
-        "^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+((typealias|struct|class|enum|protocol|let|var|func)[[:space:]]+)?${module}([.[:space:]]|$)" \
+        "^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+((typealias|struct|class|enum|protocol|let|var|func)[[:space:]]+)?${module}([.[:space:]]|$)" \
         "$dir" || true
 }
 

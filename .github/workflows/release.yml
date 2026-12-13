@@ -1,0 +1,276 @@
+name: Release
+
+# Builds a universal (arm64 + x86_64), ad-hoc signed OpenSWSC.app with .dmg, .zip, and .sha256 artifacts.
+# - Push a v* tag (for example v1.0.0 or v1.0.0-beta.1) to build and publish a GitHub Release.
+# - Run it manually (workflow_dispatch) for a dry run that only uploads workflow artifacts, unless
+#   publish_release is turned on.
+# No Apple Developer account is needed. See docs/release-and-signing.md for the Developer ID upgrade path.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override, e.g. 1.0.0-rc.1 (default on manual runs: <Info.plist version>-dev.<short-sha>)'
+        type: string
+        required: false
+        default: ''
+      universal:
+        description: 'Build a universal arm64 + x86_64 binary'
+        type: boolean
+        default: true
+      prerelease:
+        description: 'Mark the GitHub Release as a prerelease'
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish a GitHub Release on this manual run (tag pushes always publish)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, verify, and publish
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # Full history for the commit-count build number and exact tag lookup in scripts/release.sh.
+          fetch-depth: 0
+
+      - name: Show toolchain versions
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+          swift format --version || echo "swift format: not available"
+
+      - name: Install SwiftLint
+        run: |
+          command -v swiftlint >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install swiftlint
+          swiftlint version
+
+      # Quality gate: nothing is packaged unless lint, a strict build, the tests, and the coverage gate pass.
+      - name: Lint
+        run: /bin/bash ./scripts/lint.sh --ci
+
+      - name: Build with tests (warnings as errors)
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+      - name: Test and check line coverage (>= 85%)
+        run: /bin/bash ./scripts/check-coverage.sh --min-coverage 85
+
+      - name: Resolve release parameters
+        id: params
+        env:
+          # Inputs reach the script through the environment, never through ${{ }} expansion inside it.
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_UNIVERSAL: ${{ inputs.universal }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          short_sha="$(git rev-parse --short HEAD)"
+          # Only a genuine tag push auto-publishes. A manual run always honors its inputs, even when it is
+          # started from a tag ref in the GitHub UI (publish_release: false stays a dry run).
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            tag_push="true"
+            version="${REF_NAME#v}"
+            universal="true"
+            publish="true"
+            prerelease="false"
+          else
+            tag_push="false"
+            if [ -n "$INPUT_VERSION" ]; then
+              version="${INPUT_VERSION#v}"
+            else
+              plist_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/OpenSWSC/Info.plist)"
+              version="${plist_version}-dev.${short_sha}"
+            fi
+            universal="${INPUT_UNIVERSAL:-true}"
+            publish="${INPUT_PUBLISH:-false}"
+            prerelease="${INPUT_PRERELEASE:-false}"
+          fi
+
+          # MAJOR.MINOR.PATCH with an optional pre-release suffix (no build metadata: '+' is not allowed in
+          # artifact file names by scripts/release.sh).
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error::Invalid version '$version' (expected MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-prerelease, e.g. 1.0.0 or 1.0.0-beta.1)."
+            exit 1
+          fi
+          # A pre-release suffix (e.g. v1.0.0-beta.1 or a -dev build) is always published as a prerelease.
+          case "$version" in
+            *-*) prerelease="true" ;;
+          esac
+
+          if [ "$universal" = "true" ]; then
+            universal_flag="--universal"
+            arch_tag="universal"
+          else
+            universal_flag=""
+            arch_tag="$(uname -m)"
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "universal=$universal"
+            echo "universal_flag=$universal_flag"
+            echo "arch_tag=$arch_tag"
+            echo "publish=$publish"
+            echo "prerelease=$prerelease"
+            echo "tag_push=$tag_push"
+          } >>"$GITHUB_OUTPUT"
+          echo "Event: $EVENT_NAME | tag push: $tag_push | version: $version | universal: $universal | publish: $publish | prerelease: $prerelease"
+
+      - name: Package release artifacts
+        env:
+          VERSION: ${{ steps.params.outputs.version }}
+          UNIVERSAL_FLAG: ${{ steps.params.outputs.universal_flag }}
+        # Today: ad-hoc signing ("-"), no Apple Developer account and no notarization.
+        #
+        # Future Developer ID upgrade (no workflow rewrite needed): add repository secrets, import the
+        # certificate into a temporary keychain in an extra step before this one, then replace `--ad-hoc` with
+        # `--notarize` and pass the identity and notary credentials through `env:`, for example:
+        #
+        #   env:
+        #     SWSC_CODESIGN_IDENTITY: ${{ secrets.SWSC_CODESIGN_IDENTITY }}
+        #     SWSC_APPLE_ID: ${{ secrets.SWSC_APPLE_ID }}
+        #     SWSC_TEAM_ID: ${{ secrets.SWSC_TEAM_ID }}
+        #     SWSC_APPLE_APP_PASSWORD: ${{ secrets.SWSC_APPLE_APP_PASSWORD }}
+        #   run: /bin/bash ./scripts/release.sh ${UNIVERSAL_FLAG} --notarize --version "$VERSION" --output dist
+        #
+        # Never hardcode identities, Apple IDs, Team IDs, or passwords in this file.
+        run: |
+          rm -rf dist
+          # shellcheck disable=SC2086 # UNIVERSAL_FLAG is empty or exactly --universal.
+          /bin/bash ./scripts/release.sh --ad-hoc ${UNIVERSAL_FLAG} --version "$VERSION" --output dist
+
+      - name: Verify release artifacts
+        env:
+          UNIVERSAL_FLAG: ${{ steps.params.outputs.universal_flag }}
+        run: |
+          # shellcheck disable=SC2086 # UNIVERSAL_FLAG is empty or exactly --universal.
+          /bin/bash ./scripts/verify-release.sh ${UNIVERSAL_FLAG} dist
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenSWSC-${{ steps.params.outputs.version }}-${{ steps.params.outputs.arch_tag }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write job summary
+        env:
+          VERSION: ${{ steps.params.outputs.version }}
+          PUBLISH: ${{ steps.params.outputs.publish }}
+          PRERELEASE: ${{ steps.params.outputs.prerelease }}
+        run: |
+          {
+            echo "### OpenSWSC $VERSION release artifacts"
+            echo
+            echo "Publish GitHub Release: \`$PUBLISH\` (prerelease: \`$PRERELEASE\`)"
+            echo
+            echo "| File | Size |"
+            echo "| --- | ---: |"
+            for file in dist/*.dmg dist/*.zip dist/*.sha256; do
+              echo "| \`$(basename "$file")\` | $(du -h "$file" | cut -f1) |"
+            done
+            echo
+            echo "SHA-256:"
+            echo
+            echo '```text'
+            cat dist/*.sha256
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        if: steps.params.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.params.outputs.version }}
+          TAG: ${{ steps.params.outputs.tag }}
+          PRERELEASE: ${{ steps.params.outputs.prerelease }}
+          ARCH_TAG: ${{ steps.params.outputs.arch_tag }}
+          TAG_PUSH: ${{ steps.params.outputs.tag_push }}
+          BUILT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docs_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${TAG}/docs"
+          notes="$RUNNER_TEMP/release-notes.md"
+          if [ "$ARCH_TAG" = "universal" ]; then
+            build_kind="Universal macOS 14+ build (Apple Silicon \`arm64\` + Intel \`x86_64\`)"
+          else
+            build_kind="macOS 14+ build (\`$ARCH_TAG\` only)"
+          fi
+          cat >"$notes" <<EOF
+          ## OpenSWSC $VERSION
+
+          $build_kind, **ad-hoc signed**: it is not signed with an Apple Developer ID and not notarized
+          by Apple.
+
+          ### Install
+
+          1. Download \`OpenSWSC-$VERSION-$ARCH_TAG.dmg\` (or the \`.zip\`) and check it against the \`.sha256\` file:
+             \`shasum -a 256 -c OpenSWSC-$VERSION-$ARCH_TAG.sha256\`
+          2. Open the \`.dmg\` and drag **OpenSWSC** to **Applications**.
+
+          ### First launch (Gatekeeper)
+
+          macOS blocks ad-hoc signed apps downloaded from the internet on first launch. Either:
+
+          - Open OpenSWSC once, then go to **System Settings > Privacy & Security** and click **Open Anyway**, or
+          - Remove the quarantine flag in Terminal: \`xattr -dr com.apple.quarantine /Applications/OpenSWSC.app\`
+
+          ### Permissions after an upgrade
+
+          macOS ties **Input Monitoring** and **Accessibility** grants to the app's signature, and every ad-hoc
+          build has a new one. After upgrading, turn OpenSWSC off and on again (or remove and re-add it) in
+          **System Settings > Privacy & Security > Input Monitoring** and **Accessibility**.
+
+          See the [user guide]($docs_url/user-guide.md) and the
+          [release and signing guide]($docs_url/release-and-signing.md).
+          EOF
+
+          assets=(dist/*.dmg dist/*.zip dist/*.sha256)
+          prerelease_flag=()
+          if [ "$PRERELEASE" = "true" ]; then
+            prerelease_flag=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG"
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "OpenSWSC $VERSION" --notes-file "$notes" --prerelease="$PRERELEASE"
+          else
+            echo "Creating release $TAG"
+            create_args=(--title "OpenSWSC $VERSION" --notes-file "$notes" --generate-notes)
+            if [ "$TAG_PUSH" = "true" ]; then
+              # The pushed tag already exists and names this version.
+              create_args+=(--verify-tag)
+            else
+              # Manual runs (from a branch or a tag ref) create the v<version> tag on the commit that was built.
+              create_args+=(--target "$BUILT_SHA")
+            fi
+            gh release create "$TAG" "${assets[@]}" "${create_args[@]}" ${prerelease_flag[@]+"${prerelease_flag[@]}"}
+          fi
+          echo "Published: $(gh release view "$TAG" --json url --jq .url)"

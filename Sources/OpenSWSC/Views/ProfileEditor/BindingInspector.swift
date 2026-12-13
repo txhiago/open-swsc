@@ -426,7 +426,7 @@ private struct PuckXYEditor: View {
     var body: some View {
         let value = current
         Section {
-            Picker("Mode", selection: Binding(get: { PuckXYMode(value) }, set: choose)) {
+            Picker("Mode", selection: Binding(get: { PuckXYMode(value) }, set: { choose($0) })) {
                 ForEach(PuckXYMode.allCases) { mode in
                     Text(mode.title).tag(mode)
                 }
@@ -620,7 +620,7 @@ private struct TwistEditor: View {
     var body: some View {
         let value = current
         Section {
-            Picker("Mode", selection: Binding(get: { TwistMode(value) }, set: choose)) {
+            Picker("Mode", selection: Binding(get: { TwistMode(value) }, set: { choose($0) })) {
                 ForEach(TwistMode.allCases) { mode in
                     Text(mode.title).tag(mode)
                 }

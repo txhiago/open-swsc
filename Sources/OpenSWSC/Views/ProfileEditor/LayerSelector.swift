@@ -47,7 +47,7 @@ struct LayerSelectorSections: View {
                 "Advanced multi-shift combinations",
                 isOn: Binding(
                     get: { showsAdvanced },
-                    set: setShowsAdvanced
+                    set: { setShowsAdvanced($0) }
                 )
             )
             .help("Also edit layers for several Shift buttons held together (Shift 1+2, 1+3, 2+3, 1+2+3).")
