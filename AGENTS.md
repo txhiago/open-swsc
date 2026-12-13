@@ -112,6 +112,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `./scripts/lint
 - **`swift format` owns layout** ([`.swift-format`](.swift-format): 4-space indentation, 120-column lines, ordered imports, multi-line trailing commas). Run `swift format format --in-place --configuration .swift-format --recursive Sources Tests` before committing. The configuration uses only keys and rules available since `swift-format` 600 (Swift 6.0 / Xcode 16), so every Swift 6 toolchain formats identically.
 - **SwiftLint owns static quality and safety checks** ([`.swiftlint.yml`](.swiftlint.yml)); its pure-layout rules are disabled so the two tools never disagree. `force_unwrapping`, `force_try`, and `force_cast` are enforced in `Sources/` and `Tests/`: prefer `guard let`, `try #require(...)` in tests, and `UUID.fixture(_:)` for literal fixture identifiers. A `// swiftlint:disable` directive needs a one-line justification next to it and the narrowest scope (`:this` / `:next`).
 - Build with `-Xswiftc -warnings-as-errors` to match CI: compiler warnings are not allowed.
+- CI builds with the oldest supported toolchain on `macos-15` (Xcode 16.x, Swift 6.1). Pass closures, not method references, to SwiftUI `Binding(get:set:)` (write `set: { choose($0) }`, not `set: choose`): Swift 6.1 crashes in IR generation (signal 6) on the `@isolated(any)` reabstraction thunk a method reference needs there.
 
 ### Code Guidelines
 

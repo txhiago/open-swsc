@@ -72,7 +72,7 @@ struct ActionEditorView: View {
     private var shownKind: ActionKind { pendingKeyKind ?? ActionKind(currentAction) }
 
     var body: some View {
-        Picker("Action", selection: Binding(get: { shownKind }, set: choose)) {
+        Picker("Action", selection: Binding(get: { shownKind }, set: { choose($0) })) {
             ForEach(ActionKind.allCases.filter { allowsDisabled || $0 != .disabled }) { kind in
                 Text(kind.title).tag(kind)
             }
