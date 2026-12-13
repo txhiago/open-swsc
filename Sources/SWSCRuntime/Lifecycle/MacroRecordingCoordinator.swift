@@ -118,15 +118,17 @@ public final class MacroRecordingCoordinator {
     ) -> Bool {
         if !stateMachine.isActive {
             let missingInputMonitoring = permissions.inputMonitoring != .granted
-            let missingAccessibility = permissions.accessibility != .trusted
+            let missingAccessibility =
+                permissions.accessibility != .trusted
                 || synthesizerAccessibility == .notTrusted
             if missingInputMonitoring || missingAccessibility {
                 publish(
                     phase: .idle,
-                    lastNotice: .cancelled(reason: .permissionsMissing(
-                        missingInputMonitoring: missingInputMonitoring,
-                        missingAccessibility: missingAccessibility
-                    ))
+                    lastNotice: .cancelled(
+                        reason: .permissionsMissing(
+                            missingInputMonitoring: missingInputMonitoring,
+                            missingAccessibility: missingAccessibility
+                        ))
                 )
                 return false
             }

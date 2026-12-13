@@ -3,6 +3,7 @@
 
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 // MARK: - Fixtures
@@ -138,7 +139,8 @@ private struct Driver {
     ) throws -> EngineOutput {
         let mask = buttons.reduce(UInt16(0)) { $0 | $1.buttonMaskBit }
         let raw = position.map(EngineFixtures.rawSwitch) ?? 0
-        let report = try InputReport(bytes: InputReportFixture.bytes(x: x, y: y, rz: rz, buttonMask: mask, profile: raw))
+        let report = try InputReport(
+            bytes: InputReportFixture.bytes(x: x, y: y, rz: rz, buttonMask: mask, profile: raw))
         return engine.process(report: report, at: at(milliseconds))
     }
 
@@ -167,7 +169,8 @@ struct LayerResolverTests {
         let s1 = EngineFixtures.p1s1
         #expect(LayerResolver.action(for: .button1, in: s1, profile: profile) == .keyHold(Keys.s))
         #expect(LayerResolver.action(for: .button4, in: s1, profile: profile) == .keyTap(Keys.one))
-        #expect(LayerResolver.action(for: .button5, in: s1, profile: profile) == .mouseClick(button: .left, clickCount: 2))
+        #expect(
+            LayerResolver.action(for: .button5, in: s1, profile: profile) == .mouseClick(button: .left, clickCount: 2))
         #expect(LayerResolver.action(for: .button6, in: s1, profile: profile) == .disabled)
         // A shifted layer with no entry at all (p1-s7) still falls back.
         let s7 = LayerKey(position: .position1, shiftMask: [.shift1, .shift2, .shift3])
@@ -221,7 +224,9 @@ struct MappingEngineCapturedFrameTests {
     static let expected: [Int: (press: [EngineEvent], release: [EngineEvent])] = [
         1: ([.keyDown(Keys.a)], [.keyUp(Keys.a)]),
         2: ([.mouseDown(.right)], [.mouseUp(.right)]),
-        3: ([.macroTrigger(EngineFixtures.spam, source: .button(.button3))], [.macroRelease(source: .button(.button3))]),
+        3: (
+            [.macroTrigger(EngineFixtures.spam, source: .button(.button3))], [.macroRelease(source: .button(.button3))]
+        ),
         4: ([.keyTap(Keys.one)], []),
         5: ([.mouseClick(button: .left, clickCount: 2)], []),
         6: ([.keyTap(Keys.z)], []),
@@ -233,8 +238,9 @@ struct MappingEngineCapturedFrameTests {
         12: ([.keyDown(Keys.r)], [.keyUp(Keys.r)]),
     ]
 
-    @Test("Each captured button frame fires its binding and releases it exactly",
-          arguments: CapturedInputReportTests.buttonFrames)
+    @Test(
+        "Each captured button frame fires its binding and releases it exactly",
+        arguments: CapturedInputReportTests.buttonFrames)
     func buttonFrame(_ frame: CapturedInputReportTests.ButtonFrame) throws {
         var driver = Driver()
         let button = try #require(PhysicalButton(hidButtonNumber: frame.button))
@@ -275,8 +281,9 @@ struct MappingEngineCapturedFrameTests {
         "Rz clockwise": ([.keyTap(Keys.e)], []),
     ]
 
-    @Test("Each captured axis extreme engages its discrete direction; centering releases it",
-          arguments: CapturedInputReportTests.axisFrames)
+    @Test(
+        "Each captured axis extreme engages its discrete direction; centering releases it",
+        arguments: CapturedInputReportTests.axisFrames)
     func axisFrame(_ frame: CapturedInputReportTests.AxisFrame) throws {
         var driver = Driver()
         let expected = try #require(Self.axisExpectations[frame.name])
@@ -286,8 +293,9 @@ struct MappingEngineCapturedFrameTests {
         #expect(driver.engine.activeHolds.isEmpty)
     }
 
-    @Test("The inverted profile switch selects the printed position (raw 3 -> 1, raw 1 -> 3)",
-          arguments: CapturedInputReportTests.profileFrames)
+    @Test(
+        "The inverted profile switch selects the printed position (raw 3 -> 1, raw 1 -> 3)",
+        arguments: CapturedInputReportTests.profileFrames)
     func profileFrame(_ frame: CapturedInputReportTests.ProfileFrame) throws {
         var driver = Driver()
         let output = try driver.send(bytes: frame.bytes, at: 0)
@@ -326,10 +334,12 @@ struct MappingEngineOwnershipTests {
     }
 
     static let holdCases: [HoldCase] = [
-        HoldCase(button: .button1, shiftedPress: [.keyDown(Keys.s)], release: [.keyUp(Keys.s)],
-                 unshiftedPress: .keyDown(Keys.a)),
-        HoldCase(button: .button2, shiftedPress: [.mouseDown(.left)], release: [.mouseUp(.left)],
-                 unshiftedPress: .mouseDown(.right)),
+        HoldCase(
+            button: .button1, shiftedPress: [.keyDown(Keys.s)], release: [.keyUp(Keys.s)],
+            unshiftedPress: .keyDown(Keys.a)),
+        HoldCase(
+            button: .button2, shiftedPress: [.mouseDown(.left)], release: [.mouseUp(.left)],
+            unshiftedPress: .mouseDown(.right)),
         HoldCase(
             button: .button3,
             shiftedPress: [.macroTrigger(EngineFixtures.shiftedSpam, source: .button(.button3))],
@@ -338,8 +348,9 @@ struct MappingEngineOwnershipTests {
         ),
     ]
 
-    @Test("Releasing Shift before the button keeps the shifted hold and releases it exactly",
-          arguments: holdCases)
+    @Test(
+        "Releasing Shift before the button keeps the shifted hold and releases it exactly",
+        arguments: holdCases)
     func shiftReleasedBeforeButton(_ hold: HoldCase) throws {
         var driver = Driver()
         var all: [EngineEvent] = []
@@ -373,7 +384,9 @@ struct MappingEngineOwnershipTests {
         let committed = driver.advance(to: 50)
         #expect(committed.actions.isEmpty)
         #expect(committed.layer == EngineFixtures.p1s0)
-        #expect(driver.engine.hold(for: .axisDirection(.left)) == ActiveHold(source: .axisDirection(.left), kind: .key(Keys.j)))
+        #expect(
+            driver.engine.hold(for: .axisDirection(.left))
+                == ActiveHold(source: .axisDirection(.left), kind: .key(Keys.j)))
         // Still deflected in the base layer: no misfire of the base `leftArrow` binding.
         #expect(try driver.send(x: -350, at: 60).actions.isEmpty)
         #expect(try driver.send(at: 70).actions == [.keyUp(Keys.j)])
@@ -443,15 +456,16 @@ struct MappingEngineProfileSwitchTests {
         #expect(driver.engine.activeHolds.count == 4)
 
         let moved = try driver.send(y: 400, [.button1, .button2, .button3], position: .position2, at: 40)
-        #expect(moved.actions == [
-            .mouseUp(.middle),
-            .macroRelease(source: .button(.button3)),
-            .mouseUp(.right),
-            .keyUp(Keys.a),
-            .cancelAllMacros,
-            // Position 2 maps the puck to continuous mouse: level-based output resumes at once.
-            .mouseDown(.middle),
-        ])
+        #expect(
+            moved.actions == [
+                .mouseUp(.middle),
+                .macroRelease(source: .button(.button3)),
+                .mouseUp(.right),
+                .keyUp(Keys.a),
+                .cancelAllMacros,
+                // Position 2 maps the puck to continuous mouse: level-based output resumes at once.
+                .mouseDown(.middle),
+            ])
         #expect(moved.layer == EngineFixtures.p2s0)
         #expect(driver.engine.activeHolds.isEmpty)
 
@@ -464,7 +478,8 @@ struct MappingEngineProfileSwitchTests {
     func pressWithSwitchMove() throws {
         var driver = Driver()
         try driver.send(at: 0)
-        #expect(try driver.send([.button1], position: .position2, at: 10).actions == [.cancelAllMacros, .keyTap(Keys.two)])
+        #expect(
+            try driver.send([.button1], position: .position2, at: 10).actions == [.cancelAllMacros, .keyTap(Keys.two)])
     }
 
     @Test("HID Null State (profileSwitch 0) keeps the last position and every hold")
@@ -521,12 +536,13 @@ struct MappingEngineBoundaryTests {
         try driver.send([.button1], at: 0)
         try driver.send(x: -400, [.button1, .button3], at: 10)
         let paused = driver.engine.setPaused(true)
-        #expect(paused.actions == [
-            .keyUp(Keys.leftArrow),
-            .macroRelease(source: .button(.button3)),
-            .keyUp(Keys.a),
-            .cancelAllMacros,
-        ])
+        #expect(
+            paused.actions == [
+                .keyUp(Keys.leftArrow),
+                .macroRelease(source: .button(.button3)),
+                .keyUp(Keys.a),
+                .cancelAllMacros,
+            ])
         #expect(paused.isPaused)
         #expect(paused.leds == .allOff)
         #expect(driver.engine.setPaused(true).actions.isEmpty)
@@ -719,7 +735,9 @@ struct MappingEngineContinuousTests {
         #expect(!pressed.continuousAxes.isActive)
         #expect(pressed.nextDeadline == driver.at(130))
         let lifted = driver.advance(to: 130)
-        #expect(lifted.continuousAxes.xyScroll?.velocityX == -AxisConditioner.continuousValue(raw: 300, deadzone: 120, curve: .cubic))
+        #expect(
+            lifted.continuousAxes.xyScroll?.velocityX == -AxisConditioner.continuousValue(
+                raw: 300, deadzone: 120, curve: .cubic))
         #expect(lifted.continuousAxes.isActive)
         #expect(lifted.nextDeadline == nil)
     }
@@ -766,10 +784,22 @@ struct LEDPolicyEvaluatorTests {
         let evaluator = LEDPolicyEvaluator()
         let fallback = EngineFixtures.profile(fallback: true)
         let strict = EngineFixtures.profile(fallback: false)
-        #expect(evaluator.modes(profile: fallback, layer: EngineFixtures.p1s0) == Array(repeating: .solid, count: 6) + [.off])
-        #expect(evaluator.modes(profile: fallback, layer: EngineFixtures.p1s1) == [.solid, .solid, .solid, .solid, .solid, .off, .off])
-        #expect(evaluator.modes(profile: strict, layer: EngineFixtures.p1s1) == [.solid, .solid, .solid, .off, .off, .off, .off])
-        #expect(evaluator.modes(profile: fallback, layer: EngineFixtures.p2s0) == [.solid, .off, .off, .off, .solid, .off, .off])
+        #expect(
+            evaluator.modes(profile: fallback, layer: EngineFixtures.p1s0) == Array(repeating: .solid, count: 6) + [
+                .off
+            ])
+        #expect(
+            evaluator.modes(profile: fallback, layer: EngineFixtures.p1s1) == [
+                .solid, .solid, .solid, .solid, .solid, .off, .off,
+            ])
+        #expect(
+            evaluator.modes(profile: strict, layer: EngineFixtures.p1s1) == [
+                .solid, .solid, .solid, .off, .off, .off, .off,
+            ])
+        #expect(
+            evaluator.modes(profile: fallback, layer: EngineFixtures.p2s0) == [
+                .solid, .off, .off, .off, .solid, .off, .off,
+            ])
         #expect(evaluator.modes(profile: fallback, layer: EngineFixtures.p3s0) == Array(repeating: .off, count: 7))
     }
 
@@ -779,29 +809,39 @@ struct LEDPolicyEvaluatorTests {
         let active: Set<MappableButton> = [.button3, .zoomIn, .rec]
         let layer = EngineFixtures.p2s0
         let mapped = LEDPolicyEvaluator()
-        #expect(mapped.modes(profile: profile, layer: layer, activeMacroButtons: active)
-            == [.solid, .off, .fastBlink, .off, .solid, .off, .off])
+        #expect(
+            mapped.modes(profile: profile, layer: layer, activeMacroButtons: active)
+                == [.solid, .off, .fastBlink, .off, .solid, .off, .off])
         let solid = LEDPolicyEvaluator(settings: LEDSettings(policy: .alwaysSolid))
-        #expect(solid.modes(profile: profile, layer: layer, activeMacroButtons: active)
-            == [.solid, .solid, .fastBlink, .solid, .solid, .solid, .off])
+        #expect(
+            solid.modes(profile: profile, layer: layer, activeMacroButtons: active)
+                == [.solid, .solid, .fastBlink, .solid, .solid, .solid, .off])
         let off = LEDPolicyEvaluator(settings: LEDSettings(policy: .alwaysOff))
-        #expect(off.modes(profile: profile, layer: layer, activeMacroButtons: active) == Array(repeating: .off, count: 7))
+        #expect(
+            off.modes(profile: profile, layer: layer, activeMacroButtons: active) == Array(repeating: .off, count: 7))
         let noBlink = LEDPolicyEvaluator(settings: LEDSettings(blinkOnActiveMacro: false))
-        #expect(noBlink.modes(profile: profile, layer: layer, activeMacroButtons: active)
-            == [.solid, .off, .off, .off, .solid, .off, .off])
+        #expect(
+            noBlink.modes(profile: profile, layer: layer, activeMacroButtons: active)
+                == [.solid, .off, .off, .off, .solid, .off, .off])
     }
 
-    @Test("Paused or no profile turns button LEDs off; the REC LED always follows recLEDMode",
-          arguments: LEDMode.allCases)
+    @Test(
+        "Paused or no profile turns button LEDs off; the REC LED always follows recLEDMode",
+        arguments: LEDMode.allCases)
     func recLEDAndInactive(_ recMode: LEDMode) {
         let evaluator = LEDPolicyEvaluator(settings: LEDSettings(policy: .alwaysSolid))
         let profile = EngineFixtures.profile()
         let off = Array(repeating: LEDMode.off, count: 6)
-        #expect(evaluator.modes(profile: profile, layer: EngineFixtures.p1s0, isPaused: true, recLEDMode: recMode) == off + [recMode])
-        #expect(evaluator.modes(profile: nil, layer: EngineFixtures.p1s0, activeMacroButtons: [.button1], recLEDMode: recMode)
-            == off + [recMode])
-        #expect(evaluator.modes(profile: profile, layer: EngineFixtures.p1s0, recLEDMode: recMode)
-            == Array(repeating: .solid, count: 6) + [recMode])
+        #expect(
+            evaluator.modes(profile: profile, layer: EngineFixtures.p1s0, isPaused: true, recLEDMode: recMode) == off
+                + [recMode])
+        #expect(
+            evaluator.modes(
+                profile: nil, layer: EngineFixtures.p1s0, activeMacroButtons: [.button1], recLEDMode: recMode)
+                == off + [recMode])
+        #expect(
+            evaluator.modes(profile: profile, layer: EngineFixtures.p1s0, recLEDMode: recMode)
+                == Array(repeating: .solid, count: 6) + [recMode])
         let report = evaluator.evaluate(profile: profile, layer: EngineFixtures.p1s0, recLEDMode: recMode)
         #expect(report.slotValues[HardwareConstants.recLEDSlot] == recMode.wireValue)
     }
@@ -852,8 +892,9 @@ struct LEDPolicyEvaluatorTests {
         #expect(modes(base.leds) == Array(repeating: .solid, count: 6) + [.off])
         let shifted = try driver.send([.shift1], at: 10)
         #expect(modes(shifted.leds) == [.solid, .solid, .solid, .solid, .solid, .off, .off])
-        #expect(modes(driver.engine.evaluateLEDs(activeMacroButtons: [.button3], recLEDMode: .fastBlink))
-            == [.solid, .solid, .fastBlink, .solid, .solid, .off, .fastBlink])
+        #expect(
+            modes(driver.engine.evaluateLEDs(activeMacroButtons: [.button3], recLEDMode: .fastBlink))
+                == [.solid, .solid, .fastBlink, .solid, .solid, .off, .fastBlink])
         driver.engine.activeMacroButtons = [.button1]
         driver.engine.recLEDMode = .solid
         #expect(modes(driver.engine.leds) == [.fastBlink, .solid, .solid, .solid, .solid, .off, .solid])

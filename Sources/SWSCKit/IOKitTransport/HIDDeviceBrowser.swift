@@ -36,7 +36,8 @@ public final class HIDDeviceBrowser {
         values.withUnsafeMutableBufferPointer { buffer in
             CFSetGetValues(set, buffer.baseAddress)
         }
-        return values
+        return
+            values
             .compactMap { $0 }
             .map { DiscoveredHIDDevice(device: Unmanaged<IOHIDDevice>.fromOpaque($0).takeUnretainedValue()) }
             .sorted { ($0.info.locationID ?? 0) < ($1.info.locationID ?? 0) }

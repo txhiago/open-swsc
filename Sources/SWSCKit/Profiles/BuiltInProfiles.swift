@@ -115,14 +115,15 @@ public enum BuiltInProfiles {
 
         let layers: [LayerKey: Layer] = [
             // Switch 1: Control groups & combat orders
-            layer(.position1, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Group 1", Key.num1, hint: "1"),
-                .button2: tap("Group 2", Key.num2, hint: "2"),
-                .button3: tap("Group 3", Key.num3, hint: "3"),
-                .button4: tap("Group 4", Key.num4, hint: "4"),
-                .button5: tap("Group 5", Key.num5, hint: "5"),
-                .button6: tap("Group 6", Key.num6, hint: "6"),
-            ]) { _, rhs in rhs }),
+            layer(.position1, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Group 1", Key.num1, hint: "1"),
+                    .button2: tap("Group 2", Key.num2, hint: "2"),
+                    .button3: tap("Group 3", Key.num3, hint: "3"),
+                    .button4: tap("Group 4", Key.num4, hint: "4"),
+                    .button5: tap("Group 5", Key.num5, hint: "5"),
+                    .button6: tap("Group 6", Key.num6, hint: "6"),
+                ]) { _, rhs in rhs }),
             layer(.position1, .shift1): Layer(buttons: [
                 .button1: tap("Set 1", Key.num1, modifiers: [.control], hint: "⌃1"),
                 .button2: tap("Set 2", Key.num2, modifiers: [.control], hint: "⌃2"),
@@ -149,14 +150,15 @@ public enum BuiltInProfiles {
             ]),
 
             // Switch 2: Economy & production
-            layer(.position2, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Build", Key.b, hint: "B"),
-                .button2: tap("Adv Build", Key.v, hint: "V"),
-                .button3: tap("Idle Worker", Key.f1, hint: "F1"),
-                .button4: tap("Base", Key.h, hint: "H"),
-                .button5: tap("Rally", Key.r, hint: "R"),
-                .button6: tap("Tech", Key.t, hint: "T"),
-            ]) { _, rhs in rhs }),
+            layer(.position2, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Build", Key.b, hint: "B"),
+                    .button2: tap("Adv Build", Key.v, hint: "V"),
+                    .button3: tap("Idle Worker", Key.f1, hint: "F1"),
+                    .button4: tap("Base", Key.h, hint: "H"),
+                    .button5: tap("Rally", Key.r, hint: "R"),
+                    .button6: tap("Tech", Key.t, hint: "T"),
+                ]) { _, rhs in rhs }),
             layer(.position2, .shift1): Layer(buttons: [
                 .button1: tap("Train Q", Key.q, hint: "Q"),
                 .button2: tap("Train W", Key.w, hint: "W"),
@@ -167,14 +169,15 @@ public enum BuiltInProfiles {
             ]),
 
             // Switch 3: Camera bookmarks & alerts
-            layer(.position3, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Cam 1", Key.f1, hint: "F1"),
-                .button2: tap("Cam 2", Key.f2, hint: "F2"),
-                .button3: tap("Cam 3", Key.f3, hint: "F3"),
-                .button4: tap("Cam 4", Key.f4, hint: "F4"),
-                .button5: tap("Last Event", Key.space, hint: "Space"),
-                .button6: tap("Menu", Key.f10, hint: "F10"),
-            ]) { _, rhs in rhs }),
+            layer(.position3, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Cam 1", Key.f1, hint: "F1"),
+                    .button2: tap("Cam 2", Key.f2, hint: "F2"),
+                    .button3: tap("Cam 3", Key.f3, hint: "F3"),
+                    .button4: tap("Cam 4", Key.f4, hint: "F4"),
+                    .button5: tap("Last Event", Key.space, hint: "Space"),
+                    .button6: tap("Menu", Key.f10, hint: "F10"),
+                ]) { _, rhs in rhs }),
             layer(.position3, .shift1): Layer(buttons: [
                 .button1: tap("Set Cam 1", Key.f1, modifiers: [.control], hint: "⌃F1"),
                 .button2: tap("Set Cam 2", Key.f2, modifiers: [.control], hint: "⌃F2"),
@@ -223,14 +226,15 @@ public enum BuiltInProfiles {
 
         let layers: [LayerKey: Layer] = [
             // Switch 1: Everyday editing & window switching
-            layer(.position1, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Copy", Key.c, modifiers: [.command], hint: "⌘C"),
-                .button2: tap("Paste", Key.v, modifiers: [.command], hint: "⌘V"),
-                .button3: tap("Undo", Key.z, modifiers: [.command], hint: "⌘Z"),
-                .button4: tap("Redo", Key.z, modifiers: [.command, .shift], hint: "⇧⌘Z"),
-                .button5: tap("Spotlight", Key.space, modifiers: [.command], hint: "⌘Space"),
-                .button6: tap("Switch App", Key.tab, modifiers: [.command], hint: "⌘Tab"),
-            ]) { _, rhs in rhs }),
+            layer(.position1, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Copy", Key.c, modifiers: [.command], hint: "⌘C"),
+                    .button2: tap("Paste", Key.v, modifiers: [.command], hint: "⌘V"),
+                    .button3: tap("Undo", Key.z, modifiers: [.command], hint: "⌘Z"),
+                    .button4: tap("Redo", Key.z, modifiers: [.command, .shift], hint: "⇧⌘Z"),
+                    .button5: tap("Spotlight", Key.space, modifiers: [.command], hint: "⌘Space"),
+                    .button6: tap("Switch App", Key.tab, modifiers: [.command], hint: "⌘Tab"),
+                ]) { _, rhs in rhs }),
             layer(.position1, .shift1): Layer(buttons: [
                 .button1: tap("Cut", Key.x, modifiers: [.command], hint: "⌘X"),
                 .button2: tap("Select All", Key.a, modifiers: [.command], hint: "⌘A"),
@@ -256,14 +260,15 @@ public enum BuiltInProfiles {
             ),
 
             // Switch 3: Browser & reading
-            layer(.position3, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Reload", Key.r, modifiers: [.command], hint: "⌘R"),
-                .button2: tap("Location", Key.l, modifiers: [.command], hint: "⌘L"),
-                .button3: tap("Prev Tab", Key.leftBracket, modifiers: [.command, .shift], hint: "⇧⌘["),
-                .button4: tap("Next Tab", Key.rightBracket, modifiers: [.command, .shift], hint: "⇧⌘]"),
-                .button5: tap("Reopen Tab", Key.t, modifiers: [.command, .shift], hint: "⇧⌘T"),
-                .button6: tap("Close Tab", Key.w, modifiers: [.command], hint: "⌘W"),
-            ]) { _, rhs in rhs }),
+            layer(.position3, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Reload", Key.r, modifiers: [.command], hint: "⌘R"),
+                    .button2: tap("Location", Key.l, modifiers: [.command], hint: "⌘L"),
+                    .button3: tap("Prev Tab", Key.leftBracket, modifiers: [.command, .shift], hint: "⇧⌘["),
+                    .button4: tap("Next Tab", Key.rightBracket, modifiers: [.command, .shift], hint: "⇧⌘]"),
+                    .button5: tap("Reopen Tab", Key.t, modifiers: [.command, .shift], hint: "⇧⌘T"),
+                    .button6: tap("Close Tab", Key.w, modifiers: [.command], hint: "⌘W"),
+                ]) { _, rhs in rhs }),
         ]
 
         return Profile(
@@ -307,14 +312,15 @@ public enum BuiltInProfiles {
 
         let layers: [LayerKey: Layer] = [
             // Switch 1: Video / audio timeline editing
-            layer(.position1, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Play/Pause", Key.space, hint: "Space"),
-                .button2: tap("Split", Key.b, modifiers: [.command], hint: "⌘B"),
-                .button3: tap("Undo", Key.z, modifiers: [.command], hint: "⌘Z"),
-                .button4: tap("Redo", Key.z, modifiers: [.command, .shift], hint: "⇧⌘Z"),
-                .button5: tap("Marker", Key.m, hint: "M"),
-                .button6: tap("Delete", Key.delete, hint: "Delete"),
-            ]) { _, rhs in rhs }),
+            layer(.position1, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Play/Pause", Key.space, hint: "Space"),
+                    .button2: tap("Split", Key.b, modifiers: [.command], hint: "⌘B"),
+                    .button3: tap("Undo", Key.z, modifiers: [.command], hint: "⌘Z"),
+                    .button4: tap("Redo", Key.z, modifiers: [.command, .shift], hint: "⇧⌘Z"),
+                    .button5: tap("Marker", Key.m, hint: "M"),
+                    .button6: tap("Delete", Key.delete, hint: "Delete"),
+                ]) { _, rhs in rhs }),
             layer(.position1, .shift1): Layer(buttons: [
                 .button1: tap("Rewind (J)", Key.j, hint: "J"),
                 .button2: tap("Stop (K)", Key.k, hint: "K"),
@@ -338,14 +344,15 @@ public enum BuiltInProfiles {
             ),
 
             // Switch 3: Review & export shortcuts
-            layer(.position3, .base): Layer(buttons: zoomBindings.merging([
-                .button1: tap("Play/Pause", Key.space, hint: "Space"),
-                .button2: tap("Prev Frame", Key.leftArrow, hint: "←"),
-                .button3: tap("Next Frame", Key.rightArrow, hint: "→"),
-                .button4: tap("Marker", Key.m, hint: "M"),
-                .button5: tap("Save", Key.s, modifiers: [.command], hint: "⌘S"),
-                .button6: tap("Export", Key.e, modifiers: [.command], hint: "⌘E"),
-            ]) { _, rhs in rhs }),
+            layer(.position3, .base): Layer(
+                buttons: zoomBindings.merging([
+                    .button1: tap("Play/Pause", Key.space, hint: "Space"),
+                    .button2: tap("Prev Frame", Key.leftArrow, hint: "←"),
+                    .button3: tap("Next Frame", Key.rightArrow, hint: "→"),
+                    .button4: tap("Marker", Key.m, hint: "M"),
+                    .button5: tap("Save", Key.s, modifiers: [.command], hint: "⌘S"),
+                    .button6: tap("Export", Key.e, modifiers: [.command], hint: "⌘E"),
+                ]) { _, rhs in rhs }),
         ]
 
         return Profile(

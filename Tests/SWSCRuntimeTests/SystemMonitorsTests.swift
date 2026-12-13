@@ -6,6 +6,7 @@ import AppKit
 import Foundation
 import SWSCKit
 import Testing
+
 @testable import SWSCRuntime
 
 // MARK: - FrontmostAppMonitor
@@ -24,8 +25,10 @@ private final class CountingNotificationCenter: NotificationCenter, @unchecked S
 }
 
 private enum AppFixtures {
-    static let finder = ActiveApplicationInfo(bundleIdentifier: "com.apple.finder", localizedName: "Finder", processIdentifier: 100)
-    static let game = ActiveApplicationInfo(bundleIdentifier: "com.example.game", localizedName: "Game", processIdentifier: 200)
+    static let finder = ActiveApplicationInfo(
+        bundleIdentifier: "com.apple.finder", localizedName: "Finder", processIdentifier: 100)
+    static let game = ActiveApplicationInfo(
+        bundleIdentifier: "com.example.game", localizedName: "Game", processIdentifier: 200)
     static let noBundle = ActiveApplicationInfo(bundleIdentifier: nil, localizedName: "tool", processIdentifier: 300)
 
     static let appKey = "app"
@@ -232,9 +235,10 @@ struct FrontmostAppMonitorTests {
         #expect(info == ActiveApplicationInfo(current))
         #expect(info?.bundleIdentifier == current.bundleIdentifier)
         #expect(info?.localizedName == current.localizedName)
-        #expect(FrontmostAppMonitor.extractApplication(
-            from: Notification(name: NSWorkspace.didActivateApplicationNotification)
-        ) == nil)
+        #expect(
+            FrontmostAppMonitor.extractApplication(
+                from: Notification(name: NSWorkspace.didActivateApplicationNotification)
+            ) == nil)
     }
 }
 
@@ -339,13 +343,15 @@ struct PermissionsMonitorTests {
         #expect(system.openedURLs.isEmpty)
     }
 
-    @Test("allGranted needs both permissions", arguments: [
-        (InputMonitoringAccess.granted, AccessibilityStatus.trusted, true),
-        (.granted, .notTrusted, false),
-        (.granted, .unknown, false),
-        (.denied, .trusted, false),
-        (.unknown, .trusted, false),
-    ])
+    @Test(
+        "allGranted needs both permissions",
+        arguments: [
+            (InputMonitoringAccess.granted, AccessibilityStatus.trusted, true),
+            (.granted, .notTrusted, false),
+            (.granted, .unknown, false),
+            (.denied, .trusted, false),
+            (.unknown, .trusted, false),
+        ])
     func allGranted(_ input: InputMonitoringAccess, _ accessibility: AccessibilityStatus, _ expected: Bool) {
         #expect(PermissionsSnapshot(inputMonitoring: input, accessibility: accessibility).allGranted == expected)
     }
@@ -363,11 +369,12 @@ struct PermissionsMonitorTests {
         monitor.refresh()
         system.accessibilityTrusted = false
         monitor.refresh()
-        #expect(changes == [
-            PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .notTrusted),
-            PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .trusted),
-            PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .notTrusted),
-        ])
+        #expect(
+            changes == [
+                PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .notTrusted),
+                PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .trusted),
+                PermissionsSnapshot(inputMonitoring: .unknown, accessibility: .notTrusted),
+            ])
         #expect(system.checks == 5)
     }
 
@@ -401,10 +408,11 @@ struct PermissionsMonitorTests {
         let monitor = PermissionsMonitor(hooks: system.hooks())
         #expect(monitor.openInputMonitoringSettings())
         #expect(monitor.openAccessibilitySettings())
-        #expect(system.openedURLs.map(\.absoluteString) == [
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-        ])
+        #expect(
+            system.openedURLs.map(\.absoluteString) == [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            ])
         #expect(PermissionsMonitor.inputMonitoringSettingsURL.scheme == "x-apple.systempreferences")
         #expect(PermissionsMonitor.accessibilityPromptOptionKey == "AXTrustedCheckOptionPrompt")
     }
@@ -426,10 +434,12 @@ struct PermissionsMonitorTests {
         #expect(accessibility.contains("Accessibility"))
 
         let snapshot = PermissionsSnapshot(inputMonitoring: .denied, accessibility: .notTrusted)
-        #expect(snapshot.guidance == [
-            PermissionsMonitor.inputMonitoringGuidance(for: .denied),
-            PermissionsMonitor.accessibilityGuidance(for: .notTrusted),
-        ].compactMap { $0 })
+        #expect(
+            snapshot.guidance
+                == [
+                    PermissionsMonitor.inputMonitoringGuidance(for: .denied),
+                    PermissionsMonitor.accessibilityGuidance(for: .notTrusted),
+                ].compactMap { $0 })
         #expect(PermissionsSnapshot(inputMonitoring: .granted, accessibility: .notTrusted).guidance == [accessibility])
     }
 

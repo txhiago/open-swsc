@@ -2,9 +2,9 @@
 // Packaged as `OpenSWSC.app` by `scripts/bundle-app.sh` (ADR-0002, `LSUIElement = true`).
 
 import AppKit
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 @main
 struct OpenSWSCApp: App {
@@ -87,8 +87,8 @@ enum ActivationPolicy {
     /// Returns to Menu Bar only once the closing window was the last regular window.
     static func windowWillClose(_ closingWindowID: ObjectIdentifier?) {
         guard let closingWindowID,
-              let closing = NSApp.windows.first(where: { ObjectIdentifier($0) == closingWindowID }),
-              isRegularWindow(closing)
+            let closing = NSApp.windows.first(where: { ObjectIdentifier($0) == closingWindowID }),
+            isRegularWindow(closing)
         else { return }
         let generation = policyGeneration
         // Checked on the next run loop turn, after AppKit has finished closing the window. The closing

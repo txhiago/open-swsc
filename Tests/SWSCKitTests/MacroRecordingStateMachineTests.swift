@@ -2,6 +2,7 @@
 
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 @Suite("MacroRecordingStateMachine")
@@ -20,7 +21,8 @@ struct MacroRecordingStateMachineTests {
         isAutoRepeat: Bool = false,
         ms: Int
     ) -> CapturedKeyEvent {
-        CapturedKeyEvent(kind: kind, keyCode: keyCode, modifiers: modifiers, isAutoRepeat: isAutoRepeat, instant: at(ms))
+        CapturedKeyEvent(
+            kind: kind, keyCode: keyCode, modifiers: modifiers, isAutoRepeat: isAutoRepeat, instant: at(ms))
     }
 
     @Test("Happy path: REC -> target button -> keystrokes with real-time delays -> REC commits valid macro")
@@ -50,7 +52,8 @@ struct MacroRecordingStateMachineTests {
         #expect(sm.ledOverride?.slotValues == [0, 0, 2, 0, 0, 0, 1])
 
         // 3. Record Cmd+C (down at 1000ms, up at 1045ms) then V (down at 1125ms, up at 1160ms)
-        #expect(sm.recordKeyEvent(Self.key(.keyDown, 8, modifiers: [.command], ms: 1_000)) == .recordedStep(stepCount: 1))
+        #expect(
+            sm.recordKeyEvent(Self.key(.keyDown, 8, modifiers: [.command], ms: 1_000)) == .recordedStep(stepCount: 1))
         #expect(sm.recordKeyEvent(Self.key(.keyUp, 8, modifiers: [.command], ms: 1_045)) == .recordedStep(stepCount: 3))
         #expect(sm.recordKeyEvent(Self.key(.keyDown, 9, ms: 1_125)) == .recordedStep(stepCount: 5))
         #expect(sm.recordKeyEvent(Self.key(.keyUp, 9, ms: 1_160)) == .recordedStep(stepCount: 7))
@@ -65,15 +68,16 @@ struct MacroRecordingStateMachineTests {
         #expect(macro.name == "Recorded Button 3")
         #expect(macro.playbackMode == .playOnce)
         #expect(macro.overlapPolicy == .cancelPrevious)
-        #expect(macro.steps == [
-            .keyDown(keyCode: 8, modifiers: [.command]),
-            .delay(milliseconds: 45),
-            .keyUp(keyCode: 8, modifiers: [.command]),
-            .delay(milliseconds: 80),
-            .keyDown(keyCode: 9, modifiers: []),
-            .delay(milliseconds: 35),
-            .keyUp(keyCode: 9, modifiers: []),
-        ])
+        #expect(
+            macro.steps == [
+                .keyDown(keyCode: 8, modifiers: [.command]),
+                .delay(milliseconds: 45),
+                .keyUp(keyCode: 8, modifiers: [.command]),
+                .delay(milliseconds: 80),
+                .keyDown(keyCode: 9, modifiers: []),
+                .delay(milliseconds: 35),
+                .keyUp(keyCode: 9, modifiers: []),
+            ])
         try macro.validate()
         let encoded = try JSONEncoder().encode(macro)
         #expect(try JSONDecoder().decode(MacroDefinition.self, from: encoded) == macro)
@@ -114,7 +118,9 @@ struct MacroRecordingStateMachineTests {
         #expect(sm.pressRec(activeProfileID: nil, at: Self.at(0)) == .none)
         #expect(sm.phase == .idle)
 
-        #expect(sm.pressRec(activeProfileID: Self.profileID, at: Self.at(10)) == .enteredAwaitingTarget(profileID: Self.profileID))
+        #expect(
+            sm.pressRec(activeProfileID: Self.profileID, at: Self.at(10))
+                == .enteredAwaitingTarget(profileID: Self.profileID))
         let multiShift = LayerKey(position: .position3, shiftMask: [.shift1, .shift3])
         #expect(sm.pressButton(.zoomIn, in: multiShift, at: Self.at(20)) == .none)
         #expect(sm.pressButton(.zoomOut, in: multiShift, at: Self.at(30)) == .none)
@@ -138,11 +144,12 @@ struct MacroRecordingStateMachineTests {
         _ = fixed.recordKeyEvent(Self.key(.keyDown, 0, ms: 100))
         _ = fixed.recordKeyEvent(Self.key(.keyUp, 0, ms: 900))
         if case let .committed(_, macro) = fixed.pressRec(activeProfileID: Self.profileID, at: Self.at(1_000)) {
-            #expect(macro.steps == [
-                .keyDown(keyCode: 0, modifiers: []),
-                .delay(milliseconds: 25),
-                .keyUp(keyCode: 0, modifiers: []),
-            ])
+            #expect(
+                macro.steps == [
+                    .keyDown(keyCode: 0, modifiers: []),
+                    .delay(milliseconds: 25),
+                    .keyUp(keyCode: 0, modifiers: []),
+                ])
         } else {
             Issue.record("Expected committed macro in fixed delay mode")
         }
@@ -155,10 +162,11 @@ struct MacroRecordingStateMachineTests {
         _ = zeroDelay.recordKeyEvent(Self.key(.keyDown, 0, ms: 100))
         _ = zeroDelay.recordKeyEvent(Self.key(.keyUp, 0, ms: 500))
         if case let .committed(_, macro) = zeroDelay.pressRec(activeProfileID: Self.profileID, at: Self.at(600)) {
-            #expect(macro.steps == [
-                .keyDown(keyCode: 0, modifiers: []),
-                .keyUp(keyCode: 0, modifiers: []),
-            ])
+            #expect(
+                macro.steps == [
+                    .keyDown(keyCode: 0, modifiers: []),
+                    .keyUp(keyCode: 0, modifiers: []),
+                ])
         } else {
             Issue.record("Expected committed macro in 0 ms fixed delay mode")
         }
@@ -176,7 +184,9 @@ struct MacroRecordingStateMachineTests {
         #expect(sm.recordKeyEvent(Self.key(.keyUp, 12, ms: 50)) == .none)
 
         // Arrow key with macOS implicit .function flag strips .function, preserves .shift.
-        #expect(sm.recordKeyEvent(Self.key(.keyDown, 123, modifiers: [.function, .shift], ms: 100)) == .recordedStep(stepCount: 1))
+        #expect(
+            sm.recordKeyEvent(Self.key(.keyDown, 123, modifiers: [.function, .shift], ms: 100))
+                == .recordedStep(stepCount: 1))
         // Auto-repeat and duplicate keyDown while held are ignored.
         #expect(sm.recordKeyEvent(Self.key(.keyDown, 123, modifiers: [.shift], isAutoRepeat: true, ms: 150)) == .none)
         #expect(sm.recordKeyEvent(Self.key(.keyDown, 123, modifiers: [.shift], ms: 160)) == .none)
@@ -184,7 +194,9 @@ struct MacroRecordingStateMachineTests {
         #expect(sm.recordKeyEvent(Self.key(.keyUp, 123, modifiers: [], ms: 200)) == .recordedStep(stepCount: 2))
 
         // Regular key keeps explicit .function modifier and canonical order.
-        #expect(sm.recordKeyEvent(Self.key(.keyDown, 0, modifiers: [.function, .command, .command], ms: 300)) == .recordedStep(stepCount: 3))
+        #expect(
+            sm.recordKeyEvent(Self.key(.keyDown, 0, modifiers: [.function, .command, .command], ms: 300))
+                == .recordedStep(stepCount: 3))
         // Hold another key and press REC before releasing either -> auto-balanced in reverse order.
         #expect(sm.recordKeyEvent(Self.key(.keyDown, 1, modifiers: [.option], ms: 350)) == .recordedStep(stepCount: 4))
 
@@ -192,21 +204,23 @@ struct MacroRecordingStateMachineTests {
             Issue.record("Expected committed macro")
             return
         }
-        #expect(macro.steps == [
-            .keyDown(keyCode: 123, modifiers: [.shift]),
-            .keyUp(keyCode: 123, modifiers: [.shift]),
-            .keyDown(keyCode: 0, modifiers: [.command, .function]),
-            .keyDown(keyCode: 1, modifiers: [.option]),
-            .keyUp(keyCode: 1, modifiers: [.option]),
-            .keyUp(keyCode: 0, modifiers: [.command, .function]),
-        ])
+        #expect(
+            macro.steps == [
+                .keyDown(keyCode: 123, modifiers: [.shift]),
+                .keyUp(keyCode: 123, modifiers: [.shift]),
+                .keyDown(keyCode: 0, modifiers: [.command, .function]),
+                .keyDown(keyCode: 1, modifiers: [.option]),
+                .keyUp(keyCode: 1, modifiers: [.option]),
+                .keyUp(keyCode: 0, modifiers: [.command, .function]),
+            ])
     }
 
     @Test("Empty recording guard and REC cancel during awaitingTarget")
     func emptyRecordingAndRecCancel() {
         var sm = MacroRecordingStateMachine()
         _ = sm.pressRec(activeProfileID: Self.profileID, at: Self.at(0))
-        #expect(sm.pressRec(activeProfileID: Self.profileID, at: Self.at(100)) == .cancelled(reason: .userCancelledWithRec))
+        #expect(
+            sm.pressRec(activeProfileID: Self.profileID, at: Self.at(100)) == .cancelled(reason: .userCancelledWithRec))
         #expect(sm.phase == .idle)
 
         _ = sm.pressRec(activeProfileID: Self.profileID, at: Self.at(200))
@@ -222,9 +236,12 @@ struct MacroRecordingStateMachineTests {
         _ = cancelling.pressButton(.button1, in: LayerKey(position: .position1), at: Self.at(10))
         _ = cancelling.recordKeyEvent(Self.key(.keyDown, 0, ms: 50))
         // Cmd+Escape is recorded rather than cancelling.
-        #expect(cancelling.recordKeyEvent(Self.key(.keyDown, 53, modifiers: [.command], ms: 80)) == .recordedStep(stepCount: 3))
+        #expect(
+            cancelling.recordKeyEvent(Self.key(.keyDown, 53, modifiers: [.command], ms: 80))
+                == .recordedStep(stepCount: 3))
         // Plain Escape cancels cleanly.
-        #expect(cancelling.recordKeyEvent(Self.key(.keyDown, 53, ms: 100)) == .cancelled(reason: .userCancelledWithEscape))
+        #expect(
+            cancelling.recordKeyEvent(Self.key(.keyDown, 53, ms: 100)) == .cancelled(reason: .userCancelledWithEscape))
         #expect(cancelling.phase == .idle)
 
         var recordingEscape = MacroRecordingStateMachine(
@@ -266,7 +283,8 @@ struct MacroRecordingStateMachineTests {
 
     @Test("Real-time delays clamp at 60_000 ms and maxSteps preserves room for balanced keyUp")
     func clampingAndMaxSteps() throws {
-        var sm = MacroRecordingStateMachine(settings: MacroRecordingSettings(delayMode: .realTime, timeoutSeconds: 120), maxSteps: 4)
+        var sm = MacroRecordingStateMachine(
+            settings: MacroRecordingSettings(delayMode: .realTime, timeoutSeconds: 120), maxSteps: 4)
         _ = sm.pressRec(activeProfileID: Self.profileID, at: Self.at(0))
         _ = sm.pressButton(.button1, in: LayerKey(position: .position1), at: Self.at(10))
         #expect(sm.recordKeyEvent(Self.key(.keyDown, 0, ms: 1_000)) == .recordedStep(stepCount: 1))
@@ -279,11 +297,12 @@ struct MacroRecordingStateMachineTests {
             Issue.record("Expected committed macro")
             return
         }
-        #expect(macro.steps == [
-            .keyDown(keyCode: 0, modifiers: []),
-            .delay(milliseconds: 60_000),
-            .keyUp(keyCode: 0, modifiers: []),
-        ])
+        #expect(
+            macro.steps == [
+                .keyDown(keyCode: 0, modifiers: []),
+                .delay(milliseconds: 60_000),
+                .keyUp(keyCode: 0, modifiers: []),
+            ])
         try macro.validate()
     }
 
@@ -296,7 +315,7 @@ struct MacroRecordingStateMachineTests {
                 base: Layer(buttons: [
                     .button1: ButtonBinding(action: .keyHold(KeyCombo(keyCode: 0))),
                     .button2: ButtonBinding(action: .keyTap(KeyCombo(keyCode: 1))),
-                ]),
+                ])
             ]
         )
         var engine = MappingEngine(profile: profile, recButtonMode: .macroRecorder)

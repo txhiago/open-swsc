@@ -18,11 +18,14 @@ enum DeadzoneCommand {
         defer { interrupt.uninstall() }
 
         let collector = DeadzoneCollector(includeRaw: options.includeRaw)
-        Console.out("Do not touch the puck. Sampling for \(Console.fixed(options.seconds, decimals: 1)) s (Ctrl-C to stop early)...")
+        Console.out(
+            "Do not touch the puck. Sampling for \(Console.fixed(options.seconds, decimals: 1)) s (Ctrl-C to stop early)..."
+        )
 
         // Seed with the current state: the device may only send reports when something changes.
         let seedLength = max(HardwareConstants.inputReportLength, session.connection.info.maxInputReportSize ?? 0)
-        switch session.connection.getReport(kind: .input, reportID: HardwareConstants.inputReportID, length: seedLength) {
+        switch session.connection.getReport(kind: .input, reportID: HardwareConstants.inputReportID, length: seedLength)
+        {
         case let .success(bytes):
             if let report = try? InputReport(bytes: bytes) {
                 collector.addSeed(report)
@@ -58,9 +61,10 @@ enum DeadzoneCommand {
         }
 
         let sampler = collector.sampler
-        Console.out("Samples: \(sampler.analyzer.sampleCount) (\(sampler.inputReportCount) from input reports, "
-            + "\(sampler.seedCount) from GetReport). Ignored: \(sampler.undecodableCount) undecodable, "
-            + "\(sampler.transportErrorCount) failed callbacks.")
+        Console.out(
+            "Samples: \(sampler.analyzer.sampleCount) (\(sampler.inputReportCount) from input reports, "
+                + "\(sampler.seedCount) from GetReport). Ignored: \(sampler.undecodableCount) undecodable, "
+                + "\(sampler.transportErrorCount) failed callbacks.")
 
         guard let summary = sampler.analyzer.summary() else {
             Console.out("No samples were collected, so no deadzone can be suggested.")
@@ -71,8 +75,10 @@ enum DeadzoneCommand {
         printTable(summary)
         if summary.sampleCount < lowSampleThreshold {
             Console.out("")
-            Console.out("Only \(summary.sampleCount) sample(s). The device usually reports only on change, so a low count")
-            Console.out("at rest suggests little or no jitter; the suggestion still covers the observed resting offset.")
+            Console.out(
+                "Only \(summary.sampleCount) sample(s). The device usually reports only on change, so a low count")
+            Console.out(
+                "at rest suggests little or no jitter; the suggestion still covers the observed resting offset.")
         }
         return removed ? .unavailable : .success
     }
@@ -87,21 +93,24 @@ enum DeadzoneCommand {
         Console.out(row(headers))
         for axis in DeadzoneAnalyzer.Axis.allCases {
             let stats = summary.statistics(for: axis)
-            Console.out(row([
-                axis.rawValue,
-                String(stats.sampleCount),
-                String(stats.min),
-                String(stats.max),
-                Console.fixed(stats.mean),
-                String(stats.peakToPeak),
-                String(stats.maxAbsFromZero),
-                Console.fixed(stats.maxAbsFromMean),
-                String(stats.suggestedDeadzone),
-            ]))
+            Console.out(
+                row([
+                    axis.rawValue,
+                    String(stats.sampleCount),
+                    String(stats.min),
+                    String(stats.max),
+                    Console.fixed(stats.mean),
+                    String(stats.peakToPeak),
+                    String(stats.maxAbsFromZero),
+                    Console.fixed(stats.maxAbsFromMean),
+                    String(stats.suggestedDeadzone),
+                ]))
         }
         Console.out("")
         let margin = DeadzoneAnalyzer().minimumMargin
-        Console.out("Deadzone = min(511, Max|v| + max(\(margin), PeakToPeak)), as a radius around 0 in axis units (-512...511).")
+        Console.out(
+            "Deadzone = min(511, Max|v| + max(\(margin), PeakToPeak)), as a radius around 0 in axis units (-512...511)."
+        )
     }
 }
 

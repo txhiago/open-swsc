@@ -49,7 +49,9 @@ final class FakeHIDTransport: HIDDeviceTransport {
     }
 
     /// A candidate with a distinct token and location ID.
-    nonisolated static func candidate(_ index: UInt, product: String = "SideWinder Strategic Commander") -> HIDDeviceCandidate {
+    nonisolated static func candidate(_ index: UInt, product: String = "SideWinder Strategic Commander")
+        -> HIDDeviceCandidate
+    {
         HIDDeviceCandidate(
             token: HIDDeviceToken(rawValue: 0x1000 + index),
             info: HIDDeviceInfo(

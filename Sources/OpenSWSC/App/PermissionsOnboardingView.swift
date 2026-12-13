@@ -1,9 +1,9 @@
 // Input Monitoring and Accessibility status, requests, and System Settings shortcuts.
 // Requests run only from a button press, never automatically.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 struct PermissionsOnboardingView: View {
     let model: AppModel
@@ -12,11 +12,13 @@ struct PermissionsOnboardingView: View {
         let snapshot = model.snapshot
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("OpenSWSC runs in the Menu Bar and turns the Strategic Commander into keyboard and mouse "
-                    + "input. macOS asks you to allow two permissions for that. OpenSWSC re-checks them every "
-                    + "time you come back to the app.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "OpenSWSC runs in the Menu Bar and turns the Strategic Commander into keyboard and mouse "
+                        + "input. macOS asks you to allow two permissions for that. OpenSWSC re-checks them every "
+                        + "time you come back to the app."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
                 PermissionCard(
                     title: "Input Monitoring",
@@ -35,7 +37,8 @@ struct PermissionsOnboardingView: View {
                     status: Self.status(
                         snapshot.isAccessibilityBlocked ? .notTrusted : snapshot.permissions.accessibility
                     ),
-                    explanation: "Lets OpenSWSC send the keys, clicks, scrolling, and macros you map to the controller.",
+                    explanation:
+                        "Lets OpenSWSC send the keys, clicks, scrolling, and macros you map to the controller.",
                     guidance: snapshot.isAccessibilityBlocked
                         ? PermissionsMonitor.accessibilityGuidance(for: .notTrusted) : nil,
                     request: { model.requestAccessibility() },
@@ -46,13 +49,16 @@ struct PermissionsOnboardingView: View {
                 GroupBox("Tips") {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("• After allowing Input Monitoring, quit and reopen OpenSWSC so macOS applies it.")
-                        Text("• Development builds signed ad hoc (the default of scripts/bundle-app.sh) get a new "
-                            + "code signature on every rebuild, so macOS may ask again. Sign with a local "
-                            + "certificate through SWSC_CODESIGN_IDENTITY to keep the permissions.")
+                        Text(
+                            "• Development builds signed ad hoc (the default of scripts/bundle-app.sh) get a new "
+                                + "code signature on every rebuild, so macOS may ask again. Sign with a local "
+                                + "certificate through SWSC_CODESIGN_IDENTITY to keep the permissions.")
                         if Bundle.main.bundlePath.hasSuffix(".app") == false {
-                            Text("• OpenSWSC is running outside OpenSWSC.app (for example with swift run), so macOS "
-                                + "attributes the permissions to the app that launched it.")
-                                .foregroundStyle(.orange)
+                            Text(
+                                "• OpenSWSC is running outside OpenSWSC.app (for example with swift run), so macOS "
+                                    + "attributes the permissions to the app that launched it."
+                            )
+                            .foregroundStyle(.orange)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)

@@ -161,10 +161,10 @@ public struct MacroRecordingStateMachine: Sendable {
 
     /// Keys for which macOS automatically sets `.maskSecondaryFn` even when the user is not holding `fn`.
     public static let implicitFunctionKeyCodes: Set<UInt16> = [
-        123, 124, 125, 126, // arrows
-        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, // F1...F12
-        105, 107, 113, 106, 64, 79, 80, 90, // F13...F20
-        114, 115, 116, 117, 119, 121, // Help, Home, Page Up, Forward Delete, End, Page Down
+        123, 124, 125, 126,  // arrows
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,  // F1...F12
+        105, 107, 113, 106, 64, 79, 80, 90,  // F13...F20
+        114, 115, 116, 117, 119, 121,  // Help, Home, Page Up, Forward Delete, End, Page Down
     ]
 
     /// Maximum number of steps retained in a single on-the-fly recording (prevents runaway JSON growth).
@@ -316,10 +316,10 @@ public struct MacroRecordingStateMachine: Sendable {
         let modifiers = Self.cleanedModifiers(event.modifiers, for: event.keyCode)
 
         if settings.cancelOnEscape,
-           event.kind == .keyDown,
-           !event.isAutoRepeat,
-           event.keyCode == Self.escapeKeyCode,
-           modifiers.isEmpty
+            event.kind == .keyDown,
+            !event.isAutoRepeat,
+            event.keyCode == Self.escapeKeyCode,
+            modifiers.isEmpty
         {
             resetToIdle()
             return .cancelled(reason: .userCancelledWithEscape)

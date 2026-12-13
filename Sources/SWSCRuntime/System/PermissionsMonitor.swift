@@ -149,10 +149,11 @@ public final class PermissionsMonitor {
     /// Re-checks both permissions without prompting.
     @discardableResult
     public func refresh() -> PermissionsSnapshot {
-        update(PermissionsSnapshot(
-            inputMonitoring: hooks.checkInputMonitoring(),
-            accessibility: hooks.checkAccessibility() ? .trusted : .notTrusted
-        ))
+        update(
+            PermissionsSnapshot(
+                inputMonitoring: hooks.checkInputMonitoring(),
+                accessibility: hooks.checkAccessibility() ? .trusted : .notTrusted
+            ))
     }
 
     /// Requests Input Monitoring (may show the macOS prompt), then refreshes.

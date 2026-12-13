@@ -46,7 +46,8 @@ enum EditorFormatting {
     /// A combo with a fresh `displayHint` and modifiers in canonical order.
     static func combo(keyCode: UInt16, modifiers: [KeyModifier]) -> KeyCombo {
         let ordered = KeyModifier.allCases.filter(modifiers.contains)
-        return KeyCombo(keyCode: keyCode, modifiers: ordered, displayHint: displayHint(keyCode: keyCode, modifiers: ordered))
+        return KeyCombo(
+            keyCode: keyCode, modifiers: ordered, displayHint: displayHint(keyCode: keyCode, modifiers: ordered))
     }
 
     /// The combo's `displayHint`, else a generated one.
@@ -60,10 +61,10 @@ enum EditorFormatting {
     /// Keys for which macOS sets the Function flag on its own (arrows, F1...F20, navigation keys), so a
     /// recorded `.function` modifier on them does not mean the user held `fn`.
     static let implicitFunctionKeyCodes: Set<UInt16> = [
-        123, 124, 125, 126, // arrows
-        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, // F1...F12
-        105, 107, 113, 106, 64, 79, 80, 90, // F13...F20
-        115, 119, 116, 121, 117, 114, // Home, End, Page Up, Page Down, Forward Delete, Help
+        123, 124, 125, 126,  // arrows
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,  // F1...F12
+        105, 107, 113, 106, 64, 79, 80, 90,  // F13...F20
+        115, 119, 116, 121, 117, 114,  // Home, End, Page Up, Page Down, Forward Delete, Help
     ]
 
     private static let keyNames: [UInt16: String] = [

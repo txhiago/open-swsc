@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 @Suite("swsc-probe argument parser")
@@ -7,7 +8,9 @@ struct ProbeArgumentParserTests {
         try ProbeArgumentParser.parse(line.split(separator: " ").map(String.init))
     }
 
-    private func expectUsageError(_ line: String, subcommand: ProbeSubcommand?, sourceLocation: SourceLocation = #_sourceLocation) {
+    private func expectUsageError(
+        _ line: String, subcommand: ProbeSubcommand?, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
         do {
             let command = try parse(line)
             Issue.record("Expected a usage error for '\(line)', got \(command)", sourceLocation: sourceLocation)
@@ -130,7 +133,9 @@ struct ProbeArgumentParserTests {
             try parse("blink --on 50 --off 20 --led rec --mode 3 --seize")
                 == .blink(BlinkOptions(onTime: 50, offTime: 20, led: .slot(6), mode: 3, openMode: .seize))
         )
-        #expect(try parse("blink --on 10 --off 10 --led all") == .blink(BlinkOptions(onTime: 10, offTime: 10, led: .all, mode: 2)))
+        #expect(
+            try parse("blink --on 10 --off 10 --led all")
+                == .blink(BlinkOptions(onTime: 10, offTime: 10, led: .all, mode: 2)))
         #expect(
             try parse("blink --on 0 --off 0 --allow-zero")
                 == .blink(BlinkOptions(onTime: 0, offTime: 0, allowZero: true))
@@ -192,11 +197,13 @@ struct FormattingTests {
         #expect(denied.contains("Input Monitoring"))
         let busy = HIDTransportError.openFailed(mode: .seize, code: .exclusiveAccess).description
         #expect(busy.contains("exclusive access"))
-        #expect(HIDTransportError.deviceNotFound(vendorID: 0x045E, productID: 0x0033).description.contains("0x045e:0x0033"))
+        #expect(
+            HIDTransportError.deviceNotFound(vendorID: 0x045E, productID: 0x0033).description.contains("0x045e:0x0033"))
     }
 
     @Test func deviceInfoLines() {
-        let info = HIDDeviceInfo(vendorID: 0x045E, productID: 0x0033, product: "Strategic Commander", openedByEventSystem: true)
+        let info = HIDDeviceInfo(
+            vendorID: 0x045E, productID: 0x0033, product: "Strategic Commander", openedByEventSystem: true)
         let lines = info.formattedLines()
         #expect(lines.contains("Vendor ID: 0x045e (1118)"))
         #expect(lines.contains("Product ID: 0x0033 (51)"))

@@ -6,7 +6,9 @@ import Testing
 private let keyA: UInt16 = 0x00
 private let keyS: UInt16 = 0x01
 
-private func event(_ kind: SyntheticEvent.Kind, _ modifiers: Set<KeyModifier> = [], at location: ScreenPoint? = nil) -> SyntheticEvent {
+private func event(_ kind: SyntheticEvent.Kind, _ modifiers: Set<KeyModifier> = [], at location: ScreenPoint? = nil)
+    -> SyntheticEvent
+{
     SyntheticEvent(kind: kind, modifiers: modifiers, location: location)
 }
 
@@ -16,15 +18,17 @@ struct CGEventSynthesizerKeyboardTests {
     @Test func keyHoldPostsModifiersThenKeyWithMatchingFlags() {
         let (synthesizer, poster, _) = makeSynthesizer()
         #expect(synthesizer.keyDown(KeyCombo(keyCode: keyA, modifiers: [.command])) == .posted(eventCount: 2))
-        #expect(poster.take() == [
-            event(.modifierDown(.command), [.command]),
-            event(.keyDown(keyA), [.command]),
-        ])
+        #expect(
+            poster.take() == [
+                event(.modifierDown(.command), [.command]),
+                event(.keyDown(keyA), [.command]),
+            ])
         #expect(synthesizer.keyUp(KeyCombo(keyCode: keyA, modifiers: [.command])) == .posted(eventCount: 2))
-        #expect(poster.take() == [
-            event(.keyUp(keyA), [.command]),
-            event(.modifierUp(.command), []),
-        ])
+        #expect(
+            poster.take() == [
+                event(.keyUp(keyA), [.command]),
+                event(.modifierUp(.command), []),
+            ])
         #expect(synthesizer.tracker.isIdle)
     }
 
@@ -46,27 +50,29 @@ struct CGEventSynthesizerKeyboardTests {
         synthesizer.keyDown(keyS, modifiers: [.command])
         synthesizer.keyUp(keyA, modifiers: [.command])
         synthesizer.keyUp(keyS, modifiers: [.command])
-        #expect(poster.take() == [
-            event(.modifierDown(.command), [.command]),
-            event(.keyDown(keyA), [.command]),
-            event(.keyDown(keyS), [.command]),
-            event(.keyUp(keyA), [.command]),
-            event(.keyUp(keyS), [.command]),
-            event(.modifierUp(.command), []),
-        ])
+        #expect(
+            poster.take() == [
+                event(.modifierDown(.command), [.command]),
+                event(.keyDown(keyA), [.command]),
+                event(.keyDown(keyS), [.command]),
+                event(.keyUp(keyA), [.command]),
+                event(.keyUp(keyS), [.command]),
+                event(.modifierUp(.command), []),
+            ])
     }
 
     @Test func keyTapWrapsTheKeyAndLeavesNothingHeld() {
         let (synthesizer, poster, _) = makeSynthesizer()
         #expect(synthesizer.keyTap(KeyCombo(keyCode: keyS, modifiers: [.shift, .command])) == .posted(eventCount: 6))
-        #expect(poster.take() == [
-            event(.modifierDown(.command), [.command]),
-            event(.modifierDown(.shift), [.command, .shift]),
-            event(.keyDown(keyS), [.command, .shift]),
-            event(.keyUp(keyS), [.command, .shift]),
-            event(.modifierUp(.shift), [.command]),
-            event(.modifierUp(.command), []),
-        ])
+        #expect(
+            poster.take() == [
+                event(.modifierDown(.command), [.command]),
+                event(.modifierDown(.shift), [.command, .shift]),
+                event(.keyDown(keyS), [.command, .shift]),
+                event(.keyUp(keyS), [.command, .shift]),
+                event(.modifierUp(.shift), [.command]),
+                event(.modifierUp(.command), []),
+            ])
         #expect(synthesizer.tracker.isIdle)
     }
 
@@ -99,10 +105,11 @@ struct CGEventSynthesizerMouseTests {
         #expect(synthesizer.mouseUp(.right) == .noChange)
         #expect(synthesizer.mouseUp(.right) == .posted(eventCount: 1))
         #expect(synthesizer.mouseUp(.right) == .noChange)
-        #expect(poster.take() == [
-            event(.mouseDown(.right, clickState: 1), at: cursor),
-            event(.mouseUp(.right, clickState: 1), at: cursor),
-        ])
+        #expect(
+            poster.take() == [
+                event(.mouseDown(.right, clickState: 1), at: cursor),
+                event(.mouseUp(.right, clickState: 1), at: cursor),
+            ])
     }
 
     @Test(arguments: [1, 2, 3])
@@ -111,7 +118,10 @@ struct CGEventSynthesizerMouseTests {
         let cursor = poster.cursor
         #expect(synthesizer.mouseClick(.left, clickCount: clickCount) == .posted(eventCount: clickCount * 2))
         let expected = (1...clickCount).flatMap { state in
-            [event(.mouseDown(.left, clickState: state), at: cursor), event(.mouseUp(.left, clickState: state), at: cursor)]
+            [
+                event(.mouseDown(.left, clickState: state), at: cursor),
+                event(.mouseUp(.left, clickState: state), at: cursor),
+            ]
         }
         #expect(poster.take() == expected)
         #expect(synthesizer.tracker.isIdle)
@@ -155,13 +165,14 @@ struct CGEventSynthesizerMouseTests {
         synthesizer.moveMouse(deltaX: -1.25, deltaY: 0.75)
         synthesizer.mouseUp(button)
         synthesizer.moveMouse(deltaX: 1, deltaY: 0)
-        #expect(poster.take() == [
-            event(.mouseDown(button, clickState: 1), at: ScreenPoint(x: 100, y: 200)),
-            event(.mouseDragged(button, deltaX: 3, deltaY: 4), at: ScreenPoint(x: 103, y: 204)),
-            event(.mouseDragged(button, deltaX: -1, deltaY: 1), at: ScreenPoint(x: 101.75, y: 204.75)),
-            event(.mouseUp(button, clickState: 1), at: ScreenPoint(x: 101.75, y: 204.75)),
-            event(.mouseMoved(deltaX: 1, deltaY: 0), at: ScreenPoint(x: 102.75, y: 204.75)),
-        ])
+        #expect(
+            poster.take() == [
+                event(.mouseDown(button, clickState: 1), at: ScreenPoint(x: 100, y: 200)),
+                event(.mouseDragged(button, deltaX: 3, deltaY: 4), at: ScreenPoint(x: 103, y: 204)),
+                event(.mouseDragged(button, deltaX: -1, deltaY: 1), at: ScreenPoint(x: 101.75, y: 204.75)),
+                event(.mouseUp(button, clickState: 1), at: ScreenPoint(x: 101.75, y: 204.75)),
+                event(.mouseMoved(deltaX: 1, deltaY: 0), at: ScreenPoint(x: 102.75, y: 204.75)),
+            ])
     }
 
     @Test func dragCarriesHeldModifierFlags() {
@@ -170,9 +181,10 @@ struct CGEventSynthesizerMouseTests {
         synthesizer.mouseDown(.middle)
         _ = poster.take()
         synthesizer.moveMouse(deltaX: 2, deltaY: 2)
-        #expect(poster.take() == [
-            event(.mouseDragged(.middle, deltaX: 2, deltaY: 2), [.option], at: ScreenPoint(x: 102, y: 202)),
-        ])
+        #expect(
+            poster.take() == [
+                event(.mouseDragged(.middle, deltaX: 2, deltaY: 2), [.option], at: ScreenPoint(x: 102, y: 202))
+            ])
     }
 
     @Test func motionIsClampedToTheDisplayButKeepsTheRequestedDelta() {
@@ -195,10 +207,11 @@ struct CGEventSynthesizerMouseTests {
         #expect(synthesizer.scroll(deltaX: 0, deltaY: 3, unit: .line) == .posted(eventCount: 1))
         #expect(synthesizer.scroll(deltaX: -7, deltaY: 2, unit: .pixel) == .posted(eventCount: 1))
         #expect(synthesizer.scroll(deltaX: 0, deltaY: 0, unit: .line) == .noChange)
-        #expect(poster.take() == [
-            event(.scroll(deltaX: 0, deltaY: 3, unit: .line)),
-            event(.scroll(deltaX: -7, deltaY: 2, unit: .pixel)),
-        ])
+        #expect(
+            poster.take() == [
+                event(.scroll(deltaX: 0, deltaY: 3, unit: .line)),
+                event(.scroll(deltaX: -7, deltaY: 2, unit: .pixel)),
+            ])
     }
 }
 
@@ -212,13 +225,14 @@ struct CGEventSynthesizerSafetyTests {
         synthesizer.keyDown(keyA, modifiers: [.command])
         _ = poster.take()
         #expect(synthesizer.releaseAll() == .posted(eventCount: 5))
-        #expect(poster.take() == [
-            event(.keyUp(keyA), [.command, .shift]),
-            event(.keyUp(keyS), [.command, .shift]),
-            event(.mouseUp(.left, clickState: 1), [.command, .shift], at: ScreenPoint(x: 100, y: 200)),
-            event(.modifierUp(.command), [.shift]),
-            event(.modifierUp(.shift), []),
-        ])
+        #expect(
+            poster.take() == [
+                event(.keyUp(keyA), [.command, .shift]),
+                event(.keyUp(keyS), [.command, .shift]),
+                event(.mouseUp(.left, clickState: 1), [.command, .shift], at: ScreenPoint(x: 100, y: 200)),
+                event(.modifierUp(.command), [.shift]),
+                event(.modifierUp(.shift), []),
+            ])
         #expect(synthesizer.tracker.isIdle)
         #expect(synthesizer.releaseAll() == .noChange)
         #expect(poster.events.isEmpty)
@@ -249,9 +263,10 @@ struct CGEventSynthesizerSafetyTests {
         #expect(synthesizer.keyUp(keyS, modifiers: []) == .accessibilityNotTrusted)
         #expect(poster.take() == [event(.keyUp(keyS), [.control])])
         #expect(synthesizer.releaseAll() == .accessibilityNotTrusted)
-        #expect(poster.take().map(\.kind) == [
-            .keyUp(keyA), .mouseUp(.right, clickState: 1), .modifierUp(.control),
-        ])
+        #expect(
+            poster.take().map(\.kind) == [
+                .keyUp(keyA), .mouseUp(.right, clickState: 1), .modifierUp(.control),
+            ])
         #expect(synthesizer.tracker.isIdle)
         // Once access is back, a new press posts a fresh down.
         access.isTrusted = true
@@ -302,13 +317,14 @@ struct CGEventSynthesizerSafetyTests {
         }
         synthesizer.releaseAll()
         let kinds = poster.take().map(\.kind)
-        #expect(kinds == [
-            .mouseDown(.middle, clickState: 1),
-            .mouseDragged(.middle, deltaX: 4, deltaY: 0),
-            .mouseDragged(.middle, deltaX: 4, deltaY: 0),
-            .mouseDragged(.middle, deltaX: 4, deltaY: 0),
-            .mouseUp(.middle, clickState: 1),
-        ])
+        #expect(
+            kinds == [
+                .mouseDown(.middle, clickState: 1),
+                .mouseDragged(.middle, deltaX: 4, deltaY: 0),
+                .mouseDragged(.middle, deltaX: 4, deltaY: 0),
+                .mouseDragged(.middle, deltaX: 4, deltaY: 0),
+                .mouseUp(.middle, clickState: 1),
+            ])
         #expect(poster.cursor == ScreenPoint(x: 112, y: 200))
     }
 }
@@ -329,10 +345,11 @@ struct FakeEventSynthesizerTests {
     @Test func fakeFollowsTheSameTrackingRules() {
         let fake = FakeEventSynthesizer()
         playHoldAndRelease(on: fake)
-        #expect(fake.transitions == [
-            .modifierDown(.command), .keyDown(keyA), .mouseDown(.left),
-            .keyUp(keyA), .mouseUp(.left), .modifierUp(.command),
-        ])
+        #expect(
+            fake.transitions == [
+                .modifierDown(.command), .keyDown(keyA), .mouseDown(.left),
+                .keyUp(keyA), .mouseUp(.left), .modifierUp(.command),
+            ])
         #expect(fake.calls.last == .keyUp(keyA, [.command]))
         #expect(fake.tracker.isIdle)
 

@@ -17,7 +17,8 @@ public enum GlobalKeyRecorderError: Error, Equatable, Sendable, CustomStringConv
     public var description: String {
         switch self {
         case .eventTapCreationFailed:
-            return "Could not create the macOS keyboard event tap. Verify Input Monitoring and Accessibility access for OpenSWSC (relaunch OpenSWSC if you just granted permission)."
+            return
+                "Could not create the macOS keyboard event tap. Verify Input Monitoring and Accessibility access for OpenSWSC (relaunch OpenSWSC if you just granted permission)."
         case .runLoopSourceCreationFailed:
             return "Could not attach the macOS keyboard event tap to the main run loop."
         }
@@ -68,18 +69,21 @@ public final class LiveGlobalKeyRecorder: GlobalKeyRecording {
     public func start() throws(GlobalKeyRecorderError) {
         guard !isRecording else { return }
 
-        let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
+        let mask =
+            (CGEventMask(1) << CGEventType.keyDown.rawValue)
             | (CGEventMask(1) << CGEventType.keyUp.rawValue)
         let context = Unmanaged.passRetained(self)
 
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: globalKeyRecorderCallback,
-            userInfo: context.toOpaque()
-        ) else {
+        guard
+            let tap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .listenOnly,
+                eventsOfInterest: mask,
+                callback: globalKeyRecorderCallback,
+                userInfo: context.toOpaque()
+            )
+        else {
             context.release()
             throw .eventTapCreationFailed
         }
@@ -165,13 +169,15 @@ public final class LiveGlobalKeyRecorder: GlobalKeyRecording {
 
     fileprivate func deliverEvent(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isAutoRepeat: Int64) {
         guard isRecording else { return }
-        guard let captured = Self.capturedEvent(
-            type: type,
-            keyCode: keyCode,
-            flags: flags,
-            isAutoRepeat: isAutoRepeat,
-            at: now()
-        ) else {
+        guard
+            let captured = Self.capturedEvent(
+                type: type,
+                keyCode: keyCode,
+                flags: flags,
+                isAutoRepeat: isAutoRepeat,
+                at: now()
+            )
+        else {
             return
         }
         onKeyEvent?(captured)

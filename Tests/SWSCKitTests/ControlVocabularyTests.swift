@@ -1,15 +1,17 @@
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 @Suite("Control vocabulary: PhysicalButton & MappableButton")
 struct PhysicalButtonTests {
     @Test func hidButtonNumbersFollowHardwareOrder() {
         #expect(PhysicalButton.allCases.map(\.hidButtonNumber) == Array(1...12))
-        #expect(PhysicalButton.allCases.map(\.rawValue) == [
-            "button1", "button2", "button3", "button4", "button5", "button6",
-            "zoomIn", "zoomOut", "shift1", "shift2", "shift3", "rec",
-        ])
+        #expect(
+            PhysicalButton.allCases.map(\.rawValue) == [
+                "button1", "button2", "button3", "button4", "button5", "button6",
+                "zoomIn", "zoomOut", "shift1", "shift2", "shift3", "rec",
+            ])
         #expect(PhysicalButton.zoomIn.hidButtonNumber == 7)
         #expect(PhysicalButton.zoomOut.hidButtonNumber == 8)
         #expect(PhysicalButton.shift1.hidButtonNumber == 9)
@@ -37,9 +39,10 @@ struct PhysicalButtonTests {
 
     @Test func mappableButtonsAreTheNineNonModifiers() {
         #expect(MappableButton.allCases.count == 9)
-        #expect(MappableButton.allCases.map(\.rawValue) == [
-            "button1", "button2", "button3", "button4", "button5", "button6", "zoomIn", "zoomOut", "rec",
-        ])
+        #expect(
+            MappableButton.allCases.map(\.rawValue) == [
+                "button1", "button2", "button3", "button4", "button5", "button6", "zoomIn", "zoomOut", "rec",
+            ])
         for button in MappableButton.allCases {
             #expect(button.physicalButton.rawValue == button.rawValue)
             #expect(MappableButton(button.physicalButton) == button)
@@ -68,7 +71,8 @@ struct PhysicalButtonTests {
     }
 
     @Test func multipleButtonsAndShiftCombination() throws {
-        let mask = PhysicalButton.button2.buttonMaskBit | PhysicalButton.shift1.buttonMaskBit
+        let mask =
+            PhysicalButton.button2.buttonMaskBit | PhysicalButton.shift1.buttonMaskBit
             | PhysicalButton.shift3.buttonMaskBit | PhysicalButton.rec.buttonMaskBit
         let report = try InputReport(bytes: InputReportFixture.bytes(buttonMask: mask, profile: 2))
         #expect(report.pressedPhysicalButtons == [.button2, .shift1, .shift3, .rec])
@@ -124,8 +128,13 @@ struct LayerVocabularyTests {
     @Test func shiftMaskCodable() throws {
         let data = try JSONEncoder().encode([ShiftMask.base, [.shift1, .shift3], [.shift1, .shift2, .shift3]])
         #expect(String(decoding: data, as: UTF8.self) == "[0,5,7]")
-        #expect(try JSONDecoder().decode([ShiftMask].self, from: data) == [.base, [.shift1, .shift3], [.shift1, .shift2, .shift3]])
-        let error = ProfileFixtures.storeError { _ = try JSONDecoder().decode([ShiftMask].self, from: Data("[8]".utf8)) }
+        #expect(
+            try JSONDecoder().decode([ShiftMask].self, from: data) == [
+                .base, [.shift1, .shift3], [.shift1, .shift2, .shift3],
+            ])
+        let error = ProfileFixtures.storeError {
+            _ = try JSONDecoder().decode([ShiftMask].self, from: Data("[8]".utf8))
+        }
         #expect(error == .invalidValue(field: "[0]", value: "8", expected: "0...7"))
     }
 
@@ -147,7 +156,9 @@ struct LayerVocabularyTests {
         #expect(shifted.baseLayer.rawValue == "p2-s0")
     }
 
-    @Test(arguments: ["", "p0-s0", "p4-s0", "p1-s8", "p1-s", "P1-S0", "p1s0", "p1-s01", " p1-s0", "p1-s0 ", "p-1-s0", "q1-s0"])
+    @Test(arguments: [
+        "", "p0-s0", "p4-s0", "p1-s8", "p1-s", "P1-S0", "p1s0", "p1-s01", " p1-s0", "p1-s0 ", "p-1-s0", "q1-s0",
+    ])
     func invalidLayerKeys(_ text: String) throws {
         #expect(LayerKey(rawValue: text) == nil)
         let json = try JSONEncoder().encode(text)
@@ -172,10 +183,12 @@ struct LayerVocabularyTests {
             let report = try LEDStateReport.uniform(mode.wireValue)
             #expect(!report.containsFirmwareRejectedValue)
         }
-        #expect(try LEDStateReport(slotValues: [LEDMode.fastBlink.wireValue, 0, 0, 0, 0, 0, 0]).bytes
-            == CapturedFrames.ledSlot0FastBlink)
-        #expect(try LEDStateReport(slotValues: [LEDMode.solid.wireValue, 0, 0, 0, 0, 0, 0]).bytes
-            == CapturedFrames.ledSlot0On)
+        #expect(
+            try LEDStateReport(slotValues: [LEDMode.fastBlink.wireValue, 0, 0, 0, 0, 0, 0]).bytes
+                == CapturedFrames.ledSlot0FastBlink)
+        #expect(
+            try LEDStateReport(slotValues: [LEDMode.solid.wireValue, 0, 0, 0, 0, 0, 0]).bytes
+                == CapturedFrames.ledSlot0On)
     }
 
     @Test func debounceDefaults() {

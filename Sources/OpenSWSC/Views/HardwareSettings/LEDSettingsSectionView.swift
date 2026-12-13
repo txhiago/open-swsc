@@ -1,8 +1,8 @@
 // LED policy, hardware blink cadence (`~13.6 ms/unit`), inline preview, hardware "Test Blink", and teardown settings.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// Configures `LEDSettings`, previews the hardware blink cadence, and embeds isolated live LED/blink status views.
 struct LEDSettingsSectionView<BlinkTestControl: View, LiveStatusContent: View>: View {
@@ -30,13 +30,16 @@ struct LEDSettingsSectionView<BlinkTestControl: View, LiveStatusContent: View>: 
     var body: some View {
         Group {
             Section {
-                Picker("Button LED Policy", selection: Binding(
-                    get: { draft.policy },
-                    set: { policy in
-                        draft.policy = policy
-                        commitDraft()
-                    }
-                )) {
+                Picker(
+                    "Button LED Policy",
+                    selection: Binding(
+                        get: { draft.policy },
+                        set: { policy in
+                            draft.policy = policy
+                            commitDraft()
+                        }
+                    )
+                ) {
                     ForEach(LEDPolicy.allCases, id: \.self) { policy in
                         Text(HardwareSettingsFormatting.policyTitle(policy)).tag(policy)
                     }
@@ -47,25 +50,31 @@ struct LEDSettingsSectionView<BlinkTestControl: View, LiveStatusContent: View>: 
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Toggle("Blink button LED while its macro is running", isOn: Binding(
-                    get: { draft.blinkOnActiveMacro },
-                    set: { enabled in
-                        draft.blinkOnActiveMacro = enabled
-                        commitDraft()
-                    }
-                ))
+                Toggle(
+                    "Blink button LED while its macro is running",
+                    isOn: Binding(
+                        get: { draft.blinkOnActiveMacro },
+                        set: { enabled in
+                            draft.blinkOnActiveMacro = enabled
+                            commitDraft()
+                        }
+                    ))
 
-                Toggle("Turn all LEDs off on quit or system sleep", isOn: Binding(
-                    get: { draft.turnOffLEDsOnQuitOrSleep },
-                    set: { enabled in
-                        draft.turnOffLEDsOnQuitOrSleep = enabled
-                        commitDraft()
-                    }
-                ))
+                Toggle(
+                    "Turn all LEDs off on quit or system sleep",
+                    isOn: Binding(
+                        get: { draft.turnOffLEDsOnQuitOrSleep },
+                        set: { enabled in
+                            draft.turnOffLEDsOnQuitOrSleep = enabled
+                            commitDraft()
+                        }
+                    ))
             } header: {
                 Text("LED Behavior")
             } footer: {
-                Text("Buttons 1–6 have amber hardware LEDs and REC has a red LED. Only firmware-safe states (Off, Solid, Fast Blink) are ever sent.")
+                Text(
+                    "Buttons 1–6 have amber hardware LEDs and REC has a red LED. Only firmware-safe states (Off, Solid, Fast Blink) are ever sent."
+                )
             }
 
             Section {
@@ -96,10 +105,12 @@ struct LEDSettingsSectionView<BlinkTestControl: View, LiveStatusContent: View>: 
                 )
 
                 HStack(spacing: 8) {
-                    Text(HardwareSettingsFormatting.blinkCycleSummary(
-                        onMilliseconds: draft.blinkOnMilliseconds,
-                        offMilliseconds: draft.blinkOffMilliseconds
-                    ))
+                    Text(
+                        HardwareSettingsFormatting.blinkCycleSummary(
+                            onMilliseconds: draft.blinkOnMilliseconds,
+                            offMilliseconds: draft.blinkOffMilliseconds
+                        )
+                    )
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
 

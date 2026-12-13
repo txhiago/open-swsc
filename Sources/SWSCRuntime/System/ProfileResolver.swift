@@ -67,7 +67,8 @@ public struct ProfileResolver: Equatable, Sendable {
         mainBundleURL: URL = Bundle.main.bundleURL
     ) -> String {
         if mainBundleURL.pathExtension.lowercased() == "app",
-           let identifier = normalizedBundleID(mainBundleIdentifier) {
+            let identifier = normalizedBundleID(mainBundleIdentifier)
+        {
             return identifier
         }
         return openSWSCBundleIdentifier
@@ -76,7 +77,8 @@ public struct ProfileResolver: Equatable, Sendable {
     /// `bundleID` trimmed and lowercased; `nil` when missing or blank.
     public static func normalizedBundleID(_ bundleID: String?) -> String? {
         guard let trimmed = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !trimmed.isEmpty else {
+            !trimmed.isEmpty
+        else {
             return nil
         }
         return trimmed
@@ -106,13 +108,15 @@ public struct ProfileResolver: Equatable, Sendable {
         let activeBundleID = Self.normalizedBundleID(activeBundleID)
 
         if collection.settings.ignoreSelfAppForAutoSwitch,
-           let activeBundleID, activeBundleID == selfBundleID,
-           let previousProfileID, let previous = collection.profile(withID: previousProfileID) {
+            let activeBundleID, activeBundleID == selfBundleID,
+            let previousProfileID, let previous = collection.profile(withID: previousProfileID)
+        {
             return ProfileResolution(profile: previous, reason: .preservedForSelfApp)
         }
 
         if let activeBundleID,
-           let match = collection.profiles.first(where: { Self.profile($0, matches: activeBundleID) }) {
+            let match = collection.profiles.first(where: { Self.profile($0, matches: activeBundleID) })
+        {
             return ProfileResolution(profile: match, reason: .appMatch(bundleID: activeBundleID))
         }
 

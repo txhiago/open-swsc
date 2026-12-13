@@ -171,14 +171,18 @@ public struct ProfileStore: Sendable {
     public let migrator: ProfileSchemaMigrator
 
     /// - Parameter rootDirectory: Storage root; defaults to `~/Library/Application Support/open-swsc/`.
-    public init(rootDirectory: URL = ProfileStore.defaultRootDirectory, migrator: ProfileSchemaMigrator = ProfileSchemaMigrator()) {
+    public init(
+        rootDirectory: URL = ProfileStore.defaultRootDirectory,
+        migrator: ProfileSchemaMigrator = ProfileSchemaMigrator()
+    ) {
         self.rootDirectory = rootDirectory
         self.migrator = migrator
     }
 
     /// `~/Library/Application Support/open-swsc/`.
     public static var defaultRootDirectory: URL {
-        let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let applicationSupport =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return applicationSupport.appendingPathComponent("open-swsc", isDirectory: true)
     }
@@ -245,7 +249,8 @@ public struct ProfileStore: Sendable {
     public func load() throws(ProfileStoreError) -> ProfileStoreSnapshot {
         let settings = try loadSettings()
         let (profiles, failures) = try loadProfiles()
-        return ProfileStoreSnapshot(collection: ProfileCollection(profiles: profiles, settings: settings), failures: failures)
+        return ProfileStoreSnapshot(
+            collection: ProfileCollection(profiles: profiles, settings: settings), failures: failures)
     }
 
     /// Normalizes, validates, and atomically writes `profiles/<id>.json`.
@@ -335,7 +340,9 @@ public struct ProfileStore: Sendable {
         }
         do {
             return try FileManager.default
-                .contentsOfDirectory(at: profilesDirectory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+                .contentsOfDirectory(
+                    at: profilesDirectory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+                )
                 .filter { $0.pathExtension == Self.profileFileExtension }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
         } catch {
@@ -355,7 +362,8 @@ public struct ProfileStore: Sendable {
     /// atomically renames it over `destination` (`rename(2)`). The temporary file is removed on failure.
     func writeAtomically(_ data: Data, to destination: URL) throws(ProfileStoreError) {
         let directory = destination.deletingLastPathComponent()
-        let temporaryURL = directory.appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).tmp")
+        let temporaryURL = directory.appendingPathComponent(
+            ".\(destination.lastPathComponent).\(UUID().uuidString).tmp")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {

@@ -24,7 +24,8 @@ public enum LayerResolver {
             return own
         }
         if profile.fallbackToBaseLayer, layer.shiftMask != .base,
-           let base = profile.layers[layer.baseLayer]?.axesOverride {
+            let base = profile.layers[layer.baseLayer]?.axesOverride
+        {
             return base
         }
         return profile.defaultAxes
@@ -37,12 +38,13 @@ public enum LayerResolver {
         switch direction {
         case .left, .right, .forward, .back:
             guard case let .discreteDirections(left, right, forward, back) = config.xy else { return .none }
-            let action = switch direction {
-            case .left: left
-            case .right: right
-            case .forward: forward
-            default: back
-            }
+            let action =
+                switch direction {
+                case .left: left
+                case .right: right
+                case .forward: forward
+                default: back
+                }
             return action ?? .none
         case .counterClockwise, .clockwise:
             guard case let .discreteDirections(counterClockwise, clockwise) = config.rz else { return .none }
@@ -320,7 +322,8 @@ public struct MappingEngine: Sendable {
 
     /// Updates `AppSettings.globalTuning` without changing the profile.
     @discardableResult
-    public mutating func setGlobalTuning(_ tuning: HardwareTuning, at instant: ContinuousClock.Instant) -> EngineOutput {
+    public mutating func setGlobalTuning(_ tuning: HardwareTuning, at instant: ContinuousClock.Instant) -> EngineOutput
+    {
         setProfile(profile, globalTuning: tuning, at: instant)
     }
 
@@ -567,10 +570,11 @@ public struct MappingEngine: Sendable {
             }
             if case let .continuousScroll(axis, speed, invert, curve) = axes.rz {
                 let value = velocity(of: .rz, curve: curve, invert: invert)
-                next.rzScroll = switch axis {
-                case .vertical: ContinuousScrollOutput(velocityX: 0, velocityY: value, speed: speed)
-                case .horizontal: ContinuousScrollOutput(velocityX: value, velocityY: 0, speed: speed)
-                }
+                next.rzScroll =
+                    switch axis {
+                    case .vertical: ContinuousScrollOutput(velocityX: 0, velocityY: value, speed: speed)
+                    case .horizontal: ContinuousScrollOutput(velocityX: value, velocityY: 0, speed: speed)
+                    }
             }
         }
         let desired = next.mouse.flatMap { $0.isActive ? $0.holdMouseButton : nil }

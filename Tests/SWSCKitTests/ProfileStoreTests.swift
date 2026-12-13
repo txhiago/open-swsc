@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 /// A `ProfileStore` rooted in a fresh temporary directory.
@@ -72,10 +73,12 @@ struct ProfileStoreLayoutTests {
     @Test func futureSettingsFileIsRejected() throws {
         let temp = try TemporaryStore()
         try Data(#"{"schemaVersion": 2}"#.utf8).write(to: temp.store.settingsURL)
-        #expect(ProfileFixtures.storeError { _ = try temp.store.loadSettings() }
-            == .unsupportedSchemaVersion(found: 2, supported: 1))
-        #expect(ProfileFixtures.storeError { _ = try temp.store.load() }
-            == .unsupportedSchemaVersion(found: 2, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { _ = try temp.store.loadSettings() }
+                == .unsupportedSchemaVersion(found: 2, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { _ = try temp.store.load() }
+                == .unsupportedSchemaVersion(found: 2, supported: 1))
     }
 
     @Test func corruptSettingsFileIsMalformed() throws {
@@ -120,7 +123,9 @@ struct ProfileStorePersistenceTests {
         var profile = ProfileFixtures.goldenProfile
         try temp.store.saveProfile(profile)
         profile.name = "Renamed"
-        profile.layers[LayerKey(position: .position2, shiftMask: .shift2)] = Layer(buttons: [.rec: ButtonBinding(action: .disabled)])
+        profile.layers[LayerKey(position: .position2, shiftMask: .shift2)] = Layer(buttons: [
+            .rec: ButtonBinding(action: .disabled)
+        ])
         try temp.store.saveProfile(profile)
         #expect(try temp.store.loadProfile(id: profile.id) == profile)
         // No temporary siblings are left behind.
@@ -136,8 +141,9 @@ struct ProfileStorePersistenceTests {
 
         var invalid = profile
         invalid.tuningOverride = HardwareTuning(xyDiscreteEngage: 600)
-        #expect(ProfileFixtures.storeError { try temp.store.saveProfile(invalid) }
-            == .invalidValue(field: "tuningOverride.xyDiscreteEngage", value: "600", expected: "20...500"))
+        #expect(
+            ProfileFixtures.storeError { try temp.store.saveProfile(invalid) }
+                == .invalidValue(field: "tuningOverride.xyDiscreteEngage", value: "600", expected: "20...500"))
         #expect(try Data(contentsOf: url) == before)
         #expect(try temp.profileDirectoryEntries() == [url.lastPathComponent])
     }
@@ -148,7 +154,10 @@ struct ProfileStorePersistenceTests {
         try temp.store.writeAtomically(Data("one".utf8), to: destination)
         try temp.store.writeAtomically(Data("two".utf8), to: destination)
         #expect(try Data(contentsOf: destination) == Data("two".utf8))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path) == ["file.json"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path) == [
+                "file.json"
+            ])
     }
 
     @Test func failedAtomicWriteLeavesNoTemporaryFile() throws {
@@ -172,7 +181,8 @@ struct ProfileStorePersistenceTests {
         try temp.store.saveProfile(ProfileFixtures.goldenProfile)
         let profiles = temp.store.profilesDirectory
         // A temporary file left behind by a crash mid-write, plus unrelated files.
-        try Data("{ partial".utf8).write(to: profiles.appendingPathComponent(".8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0.json.ABC.tmp"))
+        try Data("{ partial".utf8).write(
+            to: profiles.appendingPathComponent(".8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0.json.ABC.tmp"))
         try Data("notes".utf8).write(to: profiles.appendingPathComponent("README.txt"))
         let (loaded, failures) = try temp.store.loadProfiles()
         #expect(loaded == [ProfileFixtures.goldenProfile])
@@ -199,17 +209,20 @@ struct ProfileStorePersistenceTests {
         let snapshot = try temp.store.load()
         #expect(snapshot.collection.profiles.map(\.name) == ["Kitchen Sink", "RTS Generic"])
         #expect(snapshot.failures.count == 3)
-        #expect(snapshot.failures.map(\.fileURL.lastPathComponent) == [
-            corruptURL.lastPathComponent, mismatchURL.lastPathComponent, futureURL.lastPathComponent,
-        ])
+        #expect(
+            snapshot.failures.map(\.fileURL.lastPathComponent) == [
+                corruptURL.lastPathComponent, mismatchURL.lastPathComponent, futureURL.lastPathComponent,
+            ])
         guard case .malformedJSON = snapshot.failures[0].error else {
             Issue.record("Expected malformedJSON, got \(snapshot.failures[0].error)")
             return
         }
-        #expect(snapshot.failures[1].error == .profileIDMismatch(
-            fileName: mismatchURL.lastPathComponent,
-            profileID: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
-        ))
+        #expect(
+            snapshot.failures[1].error
+                == .profileIDMismatch(
+                    fileName: mismatchURL.lastPathComponent,
+                    profileID: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+                ))
         #expect(snapshot.failures[2].error == .unsupportedSchemaVersion(found: 7, supported: 1))
     }
 
@@ -227,8 +240,11 @@ struct ProfileStorePersistenceTests {
         #expect(temp.store.containsProfile(id: profile.id))
         try temp.store.deleteProfile(id: profile.id)
         #expect(!temp.store.containsProfile(id: profile.id))
-        #expect(ProfileFixtures.storeError { try temp.store.deleteProfile(id: profile.id) } == .profileNotFound(profile.id))
-        #expect(ProfileFixtures.storeError { _ = try temp.store.loadProfile(id: profile.id) } == .profileNotFound(profile.id))
+        #expect(
+            ProfileFixtures.storeError { try temp.store.deleteProfile(id: profile.id) } == .profileNotFound(profile.id))
+        #expect(
+            ProfileFixtures.storeError { _ = try temp.store.loadProfile(id: profile.id) }
+                == .profileNotFound(profile.id))
     }
 }
 
@@ -250,8 +266,13 @@ struct ProfileStoreImportExportTests {
         var profile = ProfileFixtures.goldenProfile
         profile.name = "   "
         #expect(ProfileFixtures.storeError { _ = try temp.store.exportData(for: profile) } == .emptyProfileName)
-        #expect(ProfileFixtures.storeError { try temp.store.exportProfile(id: UUID(uuidString: "55555555-5555-4555-8555-555555555555")!, to: temp.directory.appendingPathComponent("x.json")) }
-            == .profileNotFound(UUID(uuidString: "55555555-5555-4555-8555-555555555555")!))
+        #expect(
+            ProfileFixtures.storeError {
+                try temp.store.exportProfile(
+                    id: UUID(uuidString: "55555555-5555-4555-8555-555555555555")!,
+                    to: temp.directory.appendingPathComponent("x.json"))
+            }
+                == .profileNotFound(UUID(uuidString: "55555555-5555-4555-8555-555555555555")!))
     }
 
     @Test func importGoldenIntoEmptyStoreKeepsID() throws {
@@ -284,7 +305,8 @@ struct ProfileStoreImportExportTests {
         let original = try temp.store.saveProfile(ProfileFixtures.goldenProfile)
         var incoming = original
         incoming.name = "Replacement"
-        let imported = try temp.store.importProfile(from: ProfileJSON.encode(incoming), conflictPolicy: .replaceExisting)
+        let imported = try temp.store.importProfile(
+            from: ProfileJSON.encode(incoming), conflictPolicy: .replaceExisting)
         #expect(imported.id == original.id)
         #expect(try temp.store.loadProfiles().profiles == [incoming])
     }
@@ -303,17 +325,20 @@ struct ProfileStoreImportExportTests {
     @Test func importRejectsInvalidData() throws {
         let temp = try TemporaryStore()
         let future = try ProfileFixtures.goldenJSON(replacing: #""schemaVersion": 1"#, with: #""schemaVersion": 2"#)
-        #expect(ProfileFixtures.storeError { try temp.store.importProfile(from: future) }
-            == .unsupportedSchemaVersion(found: 2, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { try temp.store.importProfile(from: future) }
+                == .unsupportedSchemaVersion(found: 2, supported: 1))
         let legacy = try ProfileFixtures.goldenJSON(replacing: #""schemaVersion": 1"#, with: #""schemaVersion": 0"#)
-        #expect(ProfileFixtures.storeError { try temp.store.importProfile(from: legacy) }
-            == .unsupportedSchemaVersion(found: 0, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { try temp.store.importProfile(from: legacy) }
+                == .unsupportedSchemaVersion(found: 0, supported: 1))
         let badClick = try ProfileFixtures.goldenJSON(
             replacing: #"{ "type": "scrollStep", "deltaX": 0, "deltaY": 3 }"#,
             with: #"{ "type": "mouseClick", "button": "left", "clickCount": 9 }"#
         )
-        #expect(ProfileFixtures.storeError { try temp.store.importProfile(from: badClick) }
-            == .invalidValue(field: "layers.p1-s0.buttons.zoomIn.action.clickCount", value: "9", expected: "1...3"))
+        #expect(
+            ProfileFixtures.storeError { try temp.store.importProfile(from: badClick) }
+                == .invalidValue(field: "layers.p1-s0.buttons.zoomIn.action.clickCount", value: "9", expected: "1...3"))
         let missing = temp.directory.appendingPathComponent("missing.json")
         let error = ProfileFixtures.storeError { try temp.store.importProfile(contentsOf: missing) }
         guard case .fileSystem(operation: "read", path: missing.path, reason: _) = error else {
@@ -358,8 +383,9 @@ struct ProfileSchemaMigrationTests {
 
         // Without the migration, the same file is rejected.
         let plain = ProfileStore(rootDirectory: temp.directory)
-        #expect(ProfileFixtures.storeError { _ = try plain.loadProfile(id: ProfileFixtures.goldenProfileID) }
-            == .unsupportedSchemaVersion(found: 0, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { _ = try plain.loadProfile(id: ProfileFixtures.goldenProfileID) }
+                == .unsupportedSchemaVersion(found: 0, supported: 1))
 
         // Saving writes the current schema version.
         try temp.store.saveProfile(try temp.store.loadProfile(id: ProfileFixtures.goldenProfileID))
@@ -375,11 +401,13 @@ struct ProfileSchemaMigrationTests {
     @Test func futureVersionsAreRejectedEvenWithMigrations() throws {
         let migrator = ProfileSchemaMigrator(migrations: [Self.v0ToV1])
         let future = Data(#"{"schemaVersion": 2}"#.utf8)
-        #expect(ProfileFixtures.storeError { _ = try migrator.migrateToCurrent(future) }
-            == .unsupportedSchemaVersion(found: 2, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { _ = try migrator.migrateToCurrent(future) }
+                == .unsupportedSchemaVersion(found: 2, supported: 1))
         let negative = Data(#"{"schemaVersion": -1}"#.utf8)
-        #expect(ProfileFixtures.storeError { _ = try migrator.migrateToCurrent(negative) }
-            == .unsupportedSchemaVersion(found: -1, supported: 1))
+        #expect(
+            ProfileFixtures.storeError { _ = try migrator.migrateToCurrent(negative) }
+                == .unsupportedSchemaVersion(found: -1, supported: 1))
     }
 
     @Test func migrationMustAdvanceExactlyOneVersion() throws {
@@ -404,14 +432,17 @@ struct ProfileSchemaMigrationTests {
     }
 
     @Test func missingSchemaVersionIsMalformed() {
-        #expect(ProfileFixtures.storeError { _ = try ProfileSchemaMigrator().migrateToCurrent(Data(#"{"name": "x"}"#.utf8)) }
-            == .malformedJSON(#"Missing key "schemaVersion" at (root)."#))
+        #expect(
+            ProfileFixtures.storeError {
+                _ = try ProfileSchemaMigrator().migrateToCurrent(Data(#"{"name": "x"}"#.utf8))
+            }
+                == .malformedJSON(#"Missing key "schemaVersion" at (root)."#))
     }
 }
 
-private extension Data {
+extension Data {
     /// Renames the golden profile's `name` key to the legacy `title` key.
-    func replacingTitle() -> Data {
+    fileprivate func replacingTitle() -> Data {
         Data(String(decoding: self, as: UTF8.self).replacingOccurrences(of: #""name": "#, with: #""title": "#).utf8)
     }
 }

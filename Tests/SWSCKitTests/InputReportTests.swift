@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 @Suite("InputReport decoding")
@@ -51,7 +52,9 @@ struct InputReportTests {
         #expect(report.rz == vector.rz)
         #expect(report.buttonMask == 0)
         // The fixture encoder must agree with the hand-written vector.
-        #expect(InputReportFixture.bytes(x: Int(vector.x), y: Int(vector.y), rz: Int(vector.rz), profile: 0) == vector.bytes)
+        #expect(
+            InputReportFixture.bytes(x: Int(vector.x), y: Int(vector.y), rz: Int(vector.rz), profile: 0) == vector.bytes
+        )
     }
 
     @Test(arguments: [-512, -511, -256, -2, -1, 0, 1, 2, 255, 256, 510, 511])
@@ -73,7 +76,8 @@ struct InputReportTests {
         let maximum = try InputReport(bytes: InputReportFixture.bytes(x: 511, y: 511, rz: 511))
         #expect([maximum.x, maximum.y, maximum.rz] == [511, 511, 511])
 
-        let mixed = try InputReport(bytes: InputReportFixture.bytes(x: -1, y: 511, rz: -512, buttonMask: 0xFFF, profile: 3))
+        let mixed = try InputReport(
+            bytes: InputReportFixture.bytes(x: -1, y: 511, rz: -512, buttonMask: 0xFFF, profile: 3))
         #expect([mixed.x, mixed.y, mixed.rz] == [-1, 511, -512])
         #expect(mixed.buttonMask == 0xFFF)
         #expect(mixed.profileSwitch == 3)
@@ -90,7 +94,8 @@ struct InputReportTests {
 
     @Test(arguments: [UInt64(0b01), 0b10, 0b11])
     func paddingBitsAreIgnored(_ padding: UInt64) throws {
-        let baseline = try InputReport(bytes: InputReportFixture.bytes(x: -7, y: 300, rz: -512, buttonMask: 0x0A5, profile: 2))
+        let baseline = try InputReport(
+            bytes: InputReportFixture.bytes(x: -7, y: 300, rz: -512, buttonMask: 0x0A5, profile: 2))
         let padded30 = try InputReport(
             bytes: InputReportFixture.bytes(x: -7, y: 300, rz: -512, buttonMask: 0x0A5, profile: 2, padding30: padding)
         )

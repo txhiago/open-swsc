@@ -90,7 +90,9 @@ public struct DeadzoneOptions: Equatable, Sendable {
     public var openMode: HIDOpenMode
     public var includeRaw: Bool
 
-    public init(seconds: Double = DeadzoneOptions.defaultSeconds, openMode: HIDOpenMode = .shared, includeRaw: Bool = false) {
+    public init(
+        seconds: Double = DeadzoneOptions.defaultSeconds, openMode: HIDOpenMode = .shared, includeRaw: Bool = false
+    ) {
         self.seconds = seconds
         self.openMode = openMode
         self.includeRaw = includeRaw

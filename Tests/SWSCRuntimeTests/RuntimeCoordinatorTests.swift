@@ -7,6 +7,7 @@ import AppKit
 import Foundation
 import SWSCKit
 import Testing
+
 @testable import SWSCRuntime
 
 // MARK: - Fixtures
@@ -70,13 +71,15 @@ private enum RuntimeFixtures {
             p2s0: Layer(
                 buttons: [.button4: ButtonBinding(action: .macro(toggle))],
                 axesOverride: AxisConfig(
-                    xy: .continuousMouse(speed: 0.25, invertX: false, invertY: false, curve: .linear, holdMouseButton: .left)
+                    xy: .continuousMouse(
+                        speed: 0.25, invertX: false, invertY: false, curve: .linear, holdMouseButton: .left)
                 )
             ),
-            p3s0: Layer(axesOverride: AxisConfig(
-                xy: .continuousScroll(speed: 1, invertX: false, invertY: false, curve: .linear),
-                rz: .continuousScroll(axis: .vertical, speed: 1, invert: false, curve: .linear)
-            )),
+            p3s0: Layer(
+                axesOverride: AxisConfig(
+                    xy: .continuousScroll(speed: 1, invertX: false, invertY: false, curve: .linear),
+                    rz: .continuousScroll(axis: .vertical, speed: 1, invert: false, curve: .linear)
+                )),
         ]
     )
 
@@ -98,7 +101,8 @@ private enum RuntimeFixtures {
             UInt64(UInt16(bitPattern: Int16(value)) & 0x3FF)
         }
         let mask = buttons.reduce(UInt16(0)) { $0 | $1.buttonMaskBit }
-        let payload = tenBits(x) | tenBits(y) << 10 | tenBits(rz) << 20
+        let payload =
+            tenBits(x) | tenBits(y) << 10 | tenBits(rz) << 20
             | UInt64(mask & 0xFFF) << 32 | UInt64(4 - position.rawValue) << 44
         return [0x01] + (0..<6).map { UInt8(truncatingIfNeeded: payload >> UInt64(8 * $0)) }
     }
@@ -319,7 +323,8 @@ private func keyTap(_ combo: KeyCombo) -> FakeEventSynthesizer.Call { .keyTap(co
 @Suite("RuntimeCoordinator: connection and initial sync")
 @MainActor
 struct RuntimeCoordinatorConnectionTests {
-    @Test("Initial GetReport sync adopts a held Shift, writes blink timing then LEDs, and arms the suppression deadline")
+    @Test(
+        "Initial GetReport sync adopts a held Shift, writes blink timing then LEDs, and arms the suppression deadline")
     func initialSync() throws {
         var settings = AppSettings()
         settings.globalTuning.shiftTransitionPuckSuppressionMs = 120
@@ -564,8 +569,9 @@ struct RuntimeCoordinatorMacroTests {
         #expect(harness.newCalls.count == 3)
         #expect(harness.snapshot.activeMacroButtons.isEmpty)
         #expect(harness.scheduler.pendingCount == 0)
-        #expect(RuntimeFixtures.modes(harness.connection.ledWrites.last.map { try! LEDStateReport(bytes: $0) })
-            == Array(repeating: .solid, count: 6) + [.off])
+        #expect(
+            RuntimeFixtures.modes(harness.connection.ledWrites.last.map { try! LEDStateReport(bytes: $0) })
+                == Array(repeating: .solid, count: 6) + [.off])
     }
 
     @Test("Unplugging cancels macros, stops the ticker, releases every hold, and reconnects cleanly")
@@ -609,8 +615,9 @@ struct RuntimeCoordinatorMacroTests {
 @Suite("RuntimeCoordinator: sleep and wake")
 @MainActor
 struct RuntimeCoordinatorSleepTests {
-    @Test("Sleep releases everything and follows turnOffLEDsOnQuitOrSleep; wake resyncs blink timing and LEDs",
-          arguments: [true, false])
+    @Test(
+        "Sleep releases everything and follows turnOffLEDsOnQuitOrSleep; wake resyncs blink timing and LEDs",
+        arguments: [true, false])
     func sleepWake(_ turnOff: Bool) {
         var settings = AppSettings()
         settings.ledSettings.turnOffLEDsOnQuitOrSleep = turnOff
@@ -898,8 +905,9 @@ struct RuntimeCoordinatorSettingsTests {
         #expect(harness.newCalls == [.mouseClick(.left, 1)])
     }
 
-    @Test("stop() releases everything, turns the LEDs off, closes the controller, and is idempotent",
-          arguments: [true, false])
+    @Test(
+        "stop() releases everything, turns the LEDs off, closes the controller, and is idempotent",
+        arguments: [true, false])
     func stop(_ turnOff: Bool) {
         var settings = AppSettings()
         settings.ledSettings.turnOffLEDsOnQuitOrSleep = turnOff
@@ -1268,7 +1276,10 @@ struct RuntimeCoordinatorLEDTests {
         updated.ledSettings.blinkOffMilliseconds = 600
         let writesBefore = harness.connection.setReports.count
         harness.coordinator.updateSettings(updated)
-        #expect(Array(harness.connection.setReports.dropFirst(writesBefore)) == [updated.ledSettings.blinkTimingReport.bytes])
+        #expect(
+            Array(harness.connection.setReports.dropFirst(writesBefore)) == [
+                updated.ledSettings.blinkTimingReport.bytes
+            ])
         #expect(harness.snapshot.isBlinkTestActive)
         #expect(harness.snapshot.appliedLEDs == RuntimeCoordinator.blinkTestLEDState)
 
@@ -1372,11 +1383,13 @@ struct RuntimeCoordinatorEndToEndTests {
         layers: [
             RuntimeFixtures.p1s0: Layer(
                 buttons: [.button1: ButtonBinding(action: .keyHold(Keys.a))],
-                axesOverride: AxisConfig(xy: .discreteDirections(left: .keyTap(Keys.d), right: nil, forward: nil, back: nil))
+                axesOverride: AxisConfig(
+                    xy: .discreteDirections(left: .keyTap(Keys.d), right: nil, forward: nil, back: nil))
             ),
             p1s3: Layer(
                 buttons: [.button1: ButtonBinding(action: .keyHold(Keys.s))],
-                axesOverride: AxisConfig(xy: .discreteDirections(left: .keyTap(Keys.q), right: nil, forward: nil, back: nil))
+                axesOverride: AxisConfig(
+                    xy: .discreteDirections(left: .keyTap(Keys.q), right: nil, forward: nil, back: nil))
             ),
             RuntimeFixtures.p2s0: Layer(buttons: [.button1: ButtonBinding(action: .keyHold(Keys.g))]),
             RuntimeFixtures.p3s0: Layer(buttons: [.button1: ButtonBinding(action: .keyHold(Keys.e))]),
@@ -1527,7 +1540,8 @@ struct ContinuousAxisTickerTests {
     }
 
     private func mouse(_ x: Double, _ y: Double, speed: Double = 1) -> ContinuousAxesSnapshot {
-        ContinuousAxesSnapshot(mouse: ContinuousMouseOutput(velocityX: x, velocityY: y, speed: speed, holdMouseButton: nil))
+        ContinuousAxesSnapshot(
+            mouse: ContinuousMouseOutput(velocityX: x, velocityY: y, speed: speed, holdMouseButton: nil))
     }
 
     @Test("Defaults: ~60 Hz, 900 points/s and pixels/s; intervals are clamped to 1 ms")
@@ -1593,10 +1607,11 @@ struct ContinuousAxisTickerTests {
     @Test("Scroll directions: forward scrolls up, right scrolls right; X/Y and Rz scroll are summed in pixels")
     func scrollDirections() {
         let (ticker, synthesizer, scheduler) = makeTicker()
-        ticker.update(ContinuousAxesSnapshot(
-            xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: -1, speed: 2),
-            rzScroll: ContinuousScrollOutput(velocityX: 0, velocityY: -1, speed: 1)
-        ))
+        ticker.update(
+            ContinuousAxesSnapshot(
+                xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: -1, speed: 2),
+                rzScroll: ContinuousScrollOutput(velocityX: 0, velocityY: -1, speed: 1)
+            ))
         scheduler.advance(milliseconds: 10)
         #expect(synthesizer.calls == [.scroll(2, 3, .pixel)])
     }
@@ -1628,10 +1643,11 @@ struct ContinuousAxisTickerTests {
             ticker.stop()
         }
         synthesizer.isRevoked = true
-        ticker.update(ContinuousAxesSnapshot(
-            mouse: ContinuousMouseOutput(velocityX: 1, velocityY: 0, speed: 1, holdMouseButton: nil),
-            xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: 0, speed: 1)
-        ))
+        ticker.update(
+            ContinuousAxesSnapshot(
+                mouse: ContinuousMouseOutput(velocityX: 1, velocityY: 0, speed: 1, holdMouseButton: nil),
+                xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: 0, speed: 1)
+            ))
         scheduler.advance(milliseconds: 100)
         #expect(callbacks == 1)
         #expect(synthesizer.refused == [.moveMouse(1, 0)])
@@ -1643,10 +1659,11 @@ struct ContinuousAxisTickerTests {
         let (ticker, synthesizer, scheduler) = makeTicker()
         ticker.update(mouse(1, 1, speed: 0))
         #expect(scheduler.pendingCount == 0)
-        ticker.update(ContinuousAxesSnapshot(
-            xyScroll: ContinuousScrollOutput(velocityX: 0, velocityY: 1, speed: 1),
-            rzScroll: ContinuousScrollOutput(velocityX: 0, velocityY: -1, speed: 1)
-        ))
+        ticker.update(
+            ContinuousAxesSnapshot(
+                xyScroll: ContinuousScrollOutput(velocityX: 0, velocityY: 1, speed: 1),
+                rzScroll: ContinuousScrollOutput(velocityX: 0, velocityY: -1, speed: 1)
+            ))
         #expect(ticker.axes.isActive)
         #expect(scheduler.pendingCount == 0)
         ticker.update(mouse(1, 0))
@@ -1655,9 +1672,10 @@ struct ContinuousAxisTickerTests {
         #expect(scheduler.pendingCount == 0)
         #expect(!ticker.isRunning)
 
-        let (noMouse, noMouseSynthesizer, noMouseScheduler) = makeTicker(ContinuousAxisTicker.Configuration(
-            tickInterval: .milliseconds(10), baseMousePointsPerSecond: 0, baseScrollPixelsPerSecond: 100
-        ))
+        let (noMouse, noMouseSynthesizer, noMouseScheduler) = makeTicker(
+            ContinuousAxisTicker.Configuration(
+                tickInterval: .milliseconds(10), baseMousePointsPerSecond: 0, baseScrollPixelsPerSecond: 100
+            ))
         noMouse.update(mouse(1, 1))
         #expect(noMouseScheduler.pendingCount == 0)
         noMouseScheduler.advance(milliseconds: 100)
@@ -1673,13 +1691,15 @@ struct ContinuousAxisTickerTests {
         ticker.onAccessibilityNotTrusted = { [unowned ticker] in
             callbacks += 1
             synthesizer.isRevoked = false
-            ticker.update(ContinuousAxesSnapshot(xyScroll: ContinuousScrollOutput(velocityX: -1, velocityY: 0, speed: 1)))
+            ticker.update(
+                ContinuousAxesSnapshot(xyScroll: ContinuousScrollOutput(velocityX: -1, velocityY: 0, speed: 1)))
         }
         synthesizer.isRevoked = true
-        ticker.update(ContinuousAxesSnapshot(
-            mouse: ContinuousMouseOutput(velocityX: 1, velocityY: 0, speed: 1, holdMouseButton: nil),
-            xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: 0, speed: 1)
-        ))
+        ticker.update(
+            ContinuousAxesSnapshot(
+                mouse: ContinuousMouseOutput(velocityX: 1, velocityY: 0, speed: 1, holdMouseButton: nil),
+                xyScroll: ContinuousScrollOutput(velocityX: 1, velocityY: 0, speed: 1)
+            ))
         scheduler.advance(milliseconds: 10)
         #expect(callbacks == 1)
         #expect(synthesizer.refused == [.moveMouse(1, 0)])

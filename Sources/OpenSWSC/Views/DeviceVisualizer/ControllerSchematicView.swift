@@ -3,9 +3,9 @@
 // floating puck, `Button 1...6` in two rows of three, thumb `Shift` buttons) in a layout that also fits
 // the narrow `HSplitView` pane.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// What the schematic can ask the app to do. `DeviceVisualizerView` wires these to `AppModel`.
 @MainActor
@@ -20,7 +20,8 @@ struct VisualizerActions {
 
     /// Does nothing (previews).
     static var inert: VisualizerActions {
-        VisualizerActions(selectControl: { _ in }, toggleShift: { _ in }, selectSwitchPosition: { _ in }, followHardwareSwitch: {})
+        VisualizerActions(
+            selectControl: { _ in }, toggleShift: { _ in }, selectSwitchPosition: { _ in }, followHardwareSwitch: {})
     }
 }
 
@@ -60,8 +61,14 @@ struct ControllerSchematicView: View {
             }
 
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 12) { reticle; gauge }
-                VStack(spacing: 12) { reticle; gauge }
+                HStack(alignment: .top, spacing: 12) {
+                    reticle
+                    gauge
+                }
+                VStack(spacing: 12) {
+                    reticle
+                    gauge
+                }
             }
             .frame(maxWidth: .infinity)
 
@@ -145,7 +152,8 @@ struct VisualizerHeader: View {
             .font(.callout)
             if state.editingDiffersFromLive {
                 VisualizerBadge(
-                    text: state.isEditingActiveProfile ? "Editing a different layer than the live one"
+                    text: state.isEditingActiveProfile
+                        ? "Editing a different layer than the live one"
                         : "Editing a different profile than the live one",
                     systemImage: "arrow.triangle.branch",
                     tint: .accentColor
@@ -165,7 +173,8 @@ struct VisualizerHeader: View {
                 tint: .green
             )
         case .error:
-            VisualizerBadge(text: "Controller error, see Hardware", systemImage: "exclamationmark.triangle.fill", tint: .orange)
+            VisualizerBadge(
+                text: "Controller error, see Hardware", systemImage: "exclamationmark.triangle.fill", tint: .orange)
         case .waitingForDevice, .stopped:
             VisualizerBadge(text: "Controller not connected", systemImage: "cable.connector.slash")
         }

@@ -8,6 +8,7 @@ import CoreGraphics
 import Foundation
 import SWSCKit
 import Testing
+
 @testable import SWSCRuntime
 
 // MARK: - Fakes
@@ -81,9 +82,11 @@ private final class RecordingTestScheduler: MacroScheduling {
         let target = now + duration
         while true {
             pending.removeAll { $0.isCancelled }
-            guard let next = pending
-                .filter({ $0.fireAt <= target })
-                .min(by: { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) })
+            guard
+                let next =
+                    pending
+                    .filter({ $0.fireAt <= target })
+                    .min(by: { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) })
             else {
                 break
             }
@@ -107,7 +110,7 @@ private enum RecFixtures {
             p1s0: Layer(buttons: [
                 .button1: ButtonBinding(label: "Hold A", action: .keyHold(KeyCombo(keyCode: 0))),
                 .rec: ButtonBinding(label: "Custom REC", action: .keyTap(KeyCombo(keyCode: 15))),
-            ]),
+            ])
         ]
     )
 
@@ -136,7 +139,7 @@ private enum RecFixtures {
                         holdMouseButton: .middle
                     )
                 )
-            ),
+            )
         ]
     )
 
@@ -149,7 +152,8 @@ private enum RecFixtures {
             UInt64(UInt16(bitPattern: Int16(value)) & 0x3FF)
         }
         let mask = buttons.reduce(UInt16(0)) { $0 | $1.buttonMaskBit }
-        let payload = tenBits(x) | tenBits(y) << 10 | tenBits(rz) << 20
+        let payload =
+            tenBits(x) | tenBits(y) << 10 | tenBits(rz) << 20
             | UInt64(mask & 0xFFF) << 32 | UInt64(4 - position.rawValue) << 44
         return [0x01] + (0..<6).map { UInt8(truncatingIfNeeded: payload >> UInt64(8 * $0)) }
     }
@@ -176,7 +180,10 @@ struct GlobalKeyRecorderMappingTests {
         let down = LiveGlobalKeyRecorder.capturedEvent(
             type: .keyDown, keyCode: 8, flags: [.maskCommand, .maskShift], isAutoRepeat: 0, at: now
         )
-        #expect(down == CapturedKeyEvent(kind: .keyDown, keyCode: 8, modifiers: [.command, .shift], isAutoRepeat: false, instant: now))
+        #expect(
+            down
+                == CapturedKeyEvent(
+                    kind: .keyDown, keyCode: 8, modifiers: [.command, .shift], isAutoRepeat: false, instant: now))
 
         let repeatDown = LiveGlobalKeyRecorder.capturedEvent(
             type: .keyDown, keyCode: 8, flags: [], isAutoRepeat: 1, at: now
@@ -186,11 +193,18 @@ struct GlobalKeyRecorderMappingTests {
         let up = LiveGlobalKeyRecorder.capturedEvent(
             type: .keyUp, keyCode: 8, flags: [.maskCommand], isAutoRepeat: 0, at: now
         )
-        #expect(up == CapturedKeyEvent(kind: .keyUp, keyCode: 8, modifiers: [.command], isAutoRepeat: false, instant: now))
+        #expect(
+            up == CapturedKeyEvent(kind: .keyUp, keyCode: 8, modifiers: [.command], isAutoRepeat: false, instant: now))
 
-        #expect(LiveGlobalKeyRecorder.capturedEvent(type: .flagsChanged, keyCode: 55, flags: .maskCommand, isAutoRepeat: 0, at: now) == nil)
-        #expect(LiveGlobalKeyRecorder.capturedEvent(type: .keyDown, keyCode: -1, flags: [], isAutoRepeat: 0, at: now) == nil)
-        #expect(LiveGlobalKeyRecorder.capturedEvent(type: .keyDown, keyCode: 70_000, flags: [], isAutoRepeat: 0, at: now) == nil)
+        #expect(
+            LiveGlobalKeyRecorder.capturedEvent(
+                type: .flagsChanged, keyCode: 55, flags: .maskCommand, isAutoRepeat: 0, at: now) == nil)
+        #expect(
+            LiveGlobalKeyRecorder.capturedEvent(type: .keyDown, keyCode: -1, flags: [], isAutoRepeat: 0, at: now) == nil
+        )
+        #expect(
+            LiveGlobalKeyRecorder.capturedEvent(type: .keyDown, keyCode: 70_000, flags: [], isAutoRepeat: 0, at: now)
+                == nil)
     }
 }
 
@@ -208,29 +222,37 @@ struct MacroRecordingCoordinatorTests {
         let coordinator = MacroRecordingCoordinator(recorder: recorder, scheduler: scheduler, now: { scheduler.now })
 
         let deniedInput = PermissionsSnapshot(inputMonitoring: .denied, accessibility: .trusted)
-        #expect(!coordinator.handleRecPress(
-            activeProfileID: RecFixtures.profile.id,
-            permissions: deniedInput,
-            synthesizerAccessibility: .trusted,
-            at: scheduler.now
-        ))
+        #expect(
+            !coordinator.handleRecPress(
+                activeProfileID: RecFixtures.profile.id,
+                permissions: deniedInput,
+                synthesizerAccessibility: .trusted,
+                at: scheduler.now
+            ))
         #expect(!coordinator.isActive)
         #expect(coordinator.ledOverride == nil)
         #expect(recorder.startCount == 0)
-        #expect(coordinator.snapshot.lastNotice == .cancelled(reason: .permissionsMissing(
-            missingInputMonitoring: true, missingAccessibility: false
-        )))
+        #expect(
+            coordinator.snapshot.lastNotice
+                == .cancelled(
+                    reason: .permissionsMissing(
+                        missingInputMonitoring: true, missingAccessibility: false
+                    )))
 
         let deniedAx = PermissionsSnapshot(inputMonitoring: .granted, accessibility: .notTrusted)
-        #expect(!coordinator.handleRecPress(
-            activeProfileID: RecFixtures.profile.id,
-            permissions: deniedAx,
-            synthesizerAccessibility: .notTrusted,
-            at: scheduler.now
-        ))
-        #expect(coordinator.snapshot.lastNotice == .cancelled(reason: .permissionsMissing(
-            missingInputMonitoring: false, missingAccessibility: true
-        )))
+        #expect(
+            !coordinator.handleRecPress(
+                activeProfileID: RecFixtures.profile.id,
+                permissions: deniedAx,
+                synthesizerAccessibility: .notTrusted,
+                at: scheduler.now
+            ))
+        #expect(
+            coordinator.snapshot.lastNotice
+                == .cancelled(
+                    reason: .permissionsMissing(
+                        missingInputMonitoring: false, missingAccessibility: true
+                    )))
 
         coordinator.dismissNotice()
         #expect(coordinator.snapshot.lastNotice == nil)
@@ -243,12 +265,13 @@ struct MacroRecordingCoordinatorTests {
         let scheduler = RecordingTestScheduler()
         let coordinator = MacroRecordingCoordinator(recorder: recorder, scheduler: scheduler, now: { scheduler.now })
 
-        #expect(coordinator.handleRecPress(
-            activeProfileID: RecFixtures.profile.id,
-            permissions: Self.granted,
-            synthesizerAccessibility: .trusted,
-            at: scheduler.now
-        ))
+        #expect(
+            coordinator.handleRecPress(
+                activeProfileID: RecFixtures.profile.id,
+                permissions: Self.granted,
+                synthesizerAccessibility: .trusted,
+                at: scheduler.now
+            ))
         #expect(coordinator.snapshot.phase == .awaitingTarget(profileID: RecFixtures.profile.id))
 
         #expect(!coordinator.handleButtonPress(.button2, in: RecFixtures.p1s0, at: scheduler.now))
@@ -256,9 +279,11 @@ struct MacroRecordingCoordinatorTests {
         #expect(!recorder.isRecording)
         #expect(coordinator.ledOverride == nil)
         #expect(!coordinator.isTimeoutArmed)
-        #expect(coordinator.snapshot.lastNotice == .cancelled(
-            reason: .recorderStartFailed(GlobalKeyRecorderError.eventTapCreationFailed.description)
-        ))
+        #expect(
+            coordinator.snapshot.lastNotice
+                == .cancelled(
+                    reason: .recorderStartFailed(GlobalKeyRecorderError.eventTapCreationFailed.description)
+                ))
 
         // Now allow start, but fail persistence on commit.
         recorder.startError = nil
@@ -273,12 +298,13 @@ struct MacroRecordingCoordinatorTests {
         #expect(recorder.isRecording)
         recorder.emit(CapturedKeyEvent(kind: .keyDown, keyCode: 0, instant: scheduler.now))
         recorder.emit(CapturedKeyEvent(kind: .keyUp, keyCode: 0, instant: scheduler.now + .milliseconds(20)))
-        #expect(!coordinator.handleRecPress(
-            activeProfileID: RecFixtures.profile.id,
-            permissions: Self.granted,
-            synthesizerAccessibility: .trusted,
-            at: scheduler.now + .milliseconds(40)
-        ))
+        #expect(
+            !coordinator.handleRecPress(
+                activeProfileID: RecFixtures.profile.id,
+                permissions: Self.granted,
+                synthesizerAccessibility: .trusted,
+                at: scheduler.now + .milliseconds(40)
+            ))
         #expect(!recorder.isRecording)
         #expect(coordinator.snapshot.lastNotice == .cancelled(reason: .saveFailed("Disk full")))
     }
@@ -316,8 +342,9 @@ struct MacroRecordingCoordinatorTests {
         scheduler.advance(by: .seconds(6))
         recorder.emit(CapturedKeyEvent(kind: .keyDown, keyCode: 0, instant: scheduler.now))
         scheduler.advance(by: .seconds(6))
-        #expect(coordinator.isActive) // Would have timed out at 10s if timer hadn't reset.
-        recorder.emit(CapturedKeyEvent(kind: .keyDown, keyCode: MacroRecordingStateMachine.escapeKeyCode, instant: scheduler.now))
+        #expect(coordinator.isActive)  // Would have timed out at 10s if timer hadn't reset.
+        recorder.emit(
+            CapturedKeyEvent(kind: .keyDown, keyCode: MacroRecordingStateMachine.escapeKeyCode, instant: scheduler.now))
         #expect(!coordinator.isActive)
         #expect(!recorder.isRecording)
         #expect(coordinator.snapshot.lastNotice == .cancelled(reason: .userCancelledWithEscape))
@@ -357,7 +384,9 @@ struct RuntimeCoordinatorRecordingTests {
             permissionsMonitor = PermissionsMonitor(hooks: hooks)
             let appMonitor = FrontmostAppMonitor(
                 notificationCenter: workspaceCenter,
-                initialFrontmostApp: { ActiveApplicationInfo(bundleIdentifier: "com.example.rts", localizedName: "RTS") },
+                initialFrontmostApp: {
+                    ActiveApplicationInfo(bundleIdentifier: "com.example.rts", localizedName: "RTS")
+                },
                 applicationExtractor: { $0.userInfo?["app"] as? ActiveApplicationInfo }
             )
             coordinator = RuntimeCoordinator(
@@ -440,7 +469,10 @@ struct RuntimeCoordinatorRecordingTests {
         harness.send([.button1, .rec])
         #expect(harness.coordinator.snapshot.macroRecording.phase == .awaitingTarget(profileID: RecFixtures.profile.id))
         #expect(harness.synthesizer.tracker.isIdle)
-        #expect(RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [.solid, .solid, .solid, .solid, .solid, .solid, .fastBlink])
+        #expect(
+            RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [
+                .solid, .solid, .solid, .solid, .solid, .solid, .fastBlink,
+            ])
         #expect(!harness.recorder.isRecording)
         // Blink test is refused while recording is active.
         #expect(!harness.coordinator.startBlinkTest())
@@ -451,10 +483,14 @@ struct RuntimeCoordinatorRecordingTests {
         // 2. Hold Shift 1 and press Button 2 -> starts GlobalKeyRecorder, red LED solid + Button 2 amber fastBlink.
         harness.send([.shift1])
         harness.send([.shift1, .button2])
-        let expectedTarget = MacroRecordingTarget(profileID: RecFixtures.profile.id, layer: RecFixtures.p1s1, button: .button2)
+        let expectedTarget = MacroRecordingTarget(
+            profileID: RecFixtures.profile.id, layer: RecFixtures.p1s1, button: .button2)
         #expect(harness.coordinator.snapshot.macroRecording.phase == .recording(target: expectedTarget, stepCount: 0))
         #expect(harness.recorder.isRecording)
-        #expect(RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [.off, .fastBlink, .off, .off, .off, .off, .solid])
+        #expect(
+            RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [
+                .off, .fastBlink, .off, .off, .off, .off, .solid,
+            ])
         harness.send([])
 
         // While recording, pressing Button 1 does NOT synthesize any output.
@@ -464,20 +500,27 @@ struct RuntimeCoordinatorRecordingTests {
         #expect(harness.newCalls.isEmpty)
 
         // 3. Capture Cmd+C (keyCode 8) held 40ms.
-        harness.recorder.emit(CapturedKeyEvent(kind: .keyDown, keyCode: 8, modifiers: [.command], instant: harness.scheduler.now))
+        harness.recorder.emit(
+            CapturedKeyEvent(kind: .keyDown, keyCode: 8, modifiers: [.command], instant: harness.scheduler.now))
         harness.advance(.milliseconds(40))
-        harness.recorder.emit(CapturedKeyEvent(kind: .keyUp, keyCode: 8, modifiers: [.command], instant: harness.scheduler.now))
+        harness.recorder.emit(
+            CapturedKeyEvent(kind: .keyUp, keyCode: 8, modifiers: [.command], instant: harness.scheduler.now))
         #expect(harness.coordinator.snapshot.macroRecording.phase == .recording(target: expectedTarget, stepCount: 3))
 
         // 4. Press REC to save -> stops recorder, updates profile, turns red LED off, lights Button 2 amber on Shift 1.
         harness.send([.rec])
         #expect(!harness.recorder.isRecording)
         #expect(harness.coordinator.snapshot.macroRecording.phase == .idle)
-        #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .saved(
-            target: expectedTarget, macroName: "Recorded Button 2", stepCount: 3
-        ))
+        #expect(
+            harness.coordinator.snapshot.macroRecording.lastNotice
+                == .saved(
+                    target: expectedTarget, macroName: "Recorded Button 2", stepCount: 3
+                ))
         // Red REC LED is off (0), Button 1 amber is solid (1) on Base layer.
-        #expect(RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [.solid, .off, .off, .off, .off, .off, .off])
+        #expect(
+            RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [
+                .solid, .off, .off, .off, .off, .off, .off,
+            ])
 
         // Release REC (kept inert; no stray output).
         harness.mark()
@@ -487,14 +530,18 @@ struct RuntimeCoordinatorRecordingTests {
         // 5. Immediately play back the freshly recorded macro on Shift 1 + Button 2!
         harness.send([.shift1])
         // Button 2 amber LED is now solid on Shift 1!
-        #expect(RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [.solid, .solid, .off, .off, .off, .off, .off])
+        #expect(
+            RecFixtures.ledModes(harness.coordinator.snapshot.appliedLEDs) == [
+                .solid, .solid, .off, .off, .off, .off, .off,
+            ])
         harness.send([.shift1, .button2])
         #expect(harness.newCalls == [.keyDown(8, [.command])])
         harness.advance(.milliseconds(40))
-        #expect(harness.newCalls == [
-            .keyDown(8, [.command]),
-            .keyUp(8, [.command]),
-        ])
+        #expect(
+            harness.newCalls == [
+                .keyDown(8, [.command]),
+                .keyUp(8, [.command]),
+            ])
         #expect(harness.synthesizer.tracker.isIdle)
     }
 
@@ -598,12 +645,16 @@ struct RuntimeCoordinatorRecordingTests {
         harness.updatePermissions(inputMonitoring: .denied, accessibility: true)
         harness.send([.rec])
         #expect(!harness.coordinator.snapshot.macroRecording.isActive)
-        #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(
-            reason: .permissionsMissing(missingInputMonitoring: true, missingAccessibility: false)
-        ))
+        #expect(
+            harness.coordinator.snapshot.macroRecording.lastNotice
+                == .cancelled(
+                    reason: .permissionsMissing(missingInputMonitoring: true, missingAccessibility: false)
+                ))
     }
 
-    @Test("Safety boundaries during recording with deflected continuous-drag puck emit zero phantom clicks or LED flashes")
+    @Test(
+        "Safety boundaries during recording with deflected continuous-drag puck emit zero phantom clicks or LED flashes"
+    )
     func boundaryOrderingWithDeflectedContinuousDragPuck() {
         func beginRecordingWithDeflectedPuck(settings: AppSettings = .default) -> Harness {
             let harness = Harness(
@@ -757,9 +808,11 @@ struct RuntimeCoordinatorRecordingTests {
             harness.updatePermissions(inputMonitoring: .granted, accessibility: false)
             #expect(!harness.recorder.isRecording)
             #expect(!harness.coordinator.snapshot.macroRecording.isActive)
-            #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(
-                reason: .permissionsMissing(missingInputMonitoring: false, missingAccessibility: true)
-            ))
+            #expect(
+                harness.coordinator.snapshot.macroRecording.lastNotice
+                    == .cancelled(
+                        reason: .permissionsMissing(missingInputMonitoring: false, missingAccessibility: true)
+                    ))
             #expect(harness.newNonReleaseCalls.isEmpty)
             #expect(harness.newTransitions.isEmpty)
             #expect(harness.synthesizer.tracker.isIdle)

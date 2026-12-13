@@ -174,11 +174,12 @@ public struct AxisConditioner: Sendable {
         let limit = value < 0 ? -rawRange.lowerBound : rawRange.upperBound
         guard limit > deadzone else { return value < 0 ? -1 : 1 }
         let normalized = min(Double(magnitude - deadzone) / Double(limit - deadzone), 1)
-        let shaped = switch curve {
-        case .linear: normalized
-        case .quadratic: normalized * normalized
-        case .cubic: normalized * normalized * normalized
-        }
+        let shaped =
+            switch curve {
+            case .linear: normalized
+            case .quadratic: normalized * normalized
+            case .cubic: normalized * normalized * normalized
+            }
         return value < 0 ? -shaped : shaped
     }
 
@@ -280,8 +281,9 @@ public struct AxisConditioner: Sendable {
         for axis in PuckAxis.allCases {
             let index = Self.index(of: axis)
             if isSuppressing,
-               Self.continuousSide(raw: axes[index].raw, deadzone: thresholds(for: axis).deadzone)
-                != axes[index].continuousHold {
+                Self.continuousSide(raw: axes[index].raw, deadzone: thresholds(for: axis).deadzone)
+                    != axes[index].continuousHold
+            {
                 axes[index].continuousHold = .neutral
             }
             reevaluate(axis)
@@ -380,7 +382,8 @@ public struct AxisConditioner: Sendable {
         let value = min(max(raw, Self.rawRange.lowerBound), Self.rawRange.upperBound)
         axes[index].raw = value
         if isSuppressing,
-           Self.continuousSide(raw: value, deadzone: thresholds(for: axis).deadzone) != axes[index].continuousHold {
+            Self.continuousSide(raw: value, deadzone: thresholds(for: axis).deadzone) != axes[index].continuousHold
+        {
             // The held continuous deflection returned or flipped sides: it stays suppressed until expiry.
             axes[index].continuousHold = .neutral
         }

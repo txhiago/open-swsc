@@ -304,7 +304,8 @@ public final class RuntimeCoordinator {
             if newSettings.macroRecordingSettings != old.macroRecordingSettings {
                 macroRecordingCoordinator.updateSettings(newSettings.macroRecordingSettings)
             }
-            let recModeDisabled = newSettings.recButtonMode != old.recButtonMode
+            let recModeDisabled =
+                newSettings.recButtonMode != old.recButtonMode
                 && newSettings.recButtonMode != .macroRecorder
             if newSettings.recButtonMode != old.recButtonMode {
                 runBoundary { $0.setRecButtonMode(newSettings.recButtonMode) }
@@ -356,7 +357,7 @@ public final class RuntimeCoordinator {
     @discardableResult
     public func startBlinkTest(duration: Duration = .seconds(3)) -> Bool {
         guard isRunning, !isSuspendedForSleep, !engine.isPaused,
-              !macroRecordingCoordinator.isActive, session.state.isConnected, duration > .zero
+            !macroRecordingCoordinator.isActive, session.state.isConnected, duration > .zero
         else {
             return false
         }
@@ -571,14 +572,16 @@ public final class RuntimeCoordinator {
                 let missingInput = permissions.inputMonitoring != .granted
                 let missingAccessibility = permissions.accessibility != .trusted || isAccessibilityBlocked
                 if missingInput || missingAccessibility {
-                    macroRecordingCoordinator.cancel(reason: .permissionsMissing(
-                        missingInputMonitoring: missingInput,
-                        missingAccessibility: missingAccessibility
-                    ))
+                    macroRecordingCoordinator.cancel(
+                        reason: .permissionsMissing(
+                            missingInputMonitoring: missingInput,
+                            missingAccessibility: missingAccessibility
+                        ))
                 }
             }
             if isRunning, previous.inputMonitoring != .granted, permissions.inputMonitoring == .granted,
-               case .error = session.state {
+                case .error = session.state
+            {
                 session.retryConnect()
             }
         }
@@ -621,10 +624,11 @@ public final class RuntimeCoordinator {
                 }
             }
             if macroRecordingCoordinator.isActive {
-                macroRecordingCoordinator.cancel(reason: .permissionsMissing(
-                    missingInputMonitoring: permissionsMonitor.snapshot.inputMonitoring != .granted,
-                    missingAccessibility: true
-                ))
+                macroRecordingCoordinator.cancel(
+                    reason: .permissionsMissing(
+                        missingInputMonitoring: permissionsMonitor.snapshot.inputMonitoring != .granted,
+                        missingAccessibility: true
+                    ))
             }
         }
     }
@@ -803,7 +807,7 @@ public final class RuntimeCoordinator {
                 }
             }
         } else if collection.settings.recButtonMode == .macroRecorder,
-                  let recEdge = pressEdges.first(where: { $0.button == .rec })
+            let recEdge = pressEdges.first(where: { $0.button == .rec })
         {
             handleRecPress(at: recEdge.instant)
         }
@@ -937,11 +941,13 @@ public final class RuntimeCoordinator {
             isSuspendedForSleep: isSuspendedForSleep,
             isPaused: engine.isPaused,
             rawPuck: report.map { RawPuckValues(x: Int($0.x), y: Int($0.y), rz: Int($0.rz)) } ?? .zero,
-            conditionedPuck: report == nil ? .zero : ConditionedPuckValues(
-                x: engine.conditionedAxisValue(for: .x),
-                y: engine.conditionedAxisValue(for: .y),
-                rz: engine.conditionedAxisValue(for: .rz)
-            ),
+            conditionedPuck: report == nil
+                ? .zero
+                : ConditionedPuckValues(
+                    x: engine.conditionedAxisValue(for: .x),
+                    y: engine.conditionedAxisValue(for: .y),
+                    rz: engine.conditionedAxisValue(for: .rz)
+                ),
             pressedButtons: Set(engine.pressedButtons),
             engagedDirections: Set(engine.engagedDirections),
             continuousAxes: effectiveContinuousAxes,
@@ -967,9 +973,9 @@ public final class RuntimeCoordinator {
     }
 }
 
-private extension EngineEvent {
+extension EngineEvent {
     /// `true` for an event that presses or posts something (not a release or a cancellation).
-    var isPress: Bool {
+    fileprivate var isPress: Bool {
         switch self {
         case .keyDown, .keyTap, .mouseDown, .mouseClick, .scrollStep, .macroTrigger:
             true

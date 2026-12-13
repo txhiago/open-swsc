@@ -16,7 +16,8 @@ enum LEDCommand {
             return exitCode(send(.allOff, session: session, label: "all off"))
         case let .setSlot(target, value):
             do {
-                return exitCode(send(try target.report(value: value), session: session, label: "\(describe(target)) = \(value)"))
+                return exitCode(
+                    send(try target.report(value: value), session: session, label: "\(describe(target)) = \(value)"))
             } catch {
                 Console.error("error: \(error)")
                 return .usage
@@ -78,7 +79,8 @@ enum LEDCommand {
                 Console.out("Press Enter for the next slot...")
             }
             RunLoopDriver.run(for: delay) {
-                interrupt.isInterrupted || session.connection.isRemoved || stdin.consumeLine() || stdin.reachedEndOfInput
+                interrupt.isInterrupted || session.connection.isRemoved || stdin.consumeLine()
+                    || stdin.reachedEndOfInput
             }
             if delay == nil && stdin.reachedEndOfInput {
                 Console.out("Standard input closed; stopping the walk (use --delay for unattended runs).")
@@ -115,7 +117,8 @@ enum LEDCommand {
 
     private static func warnIfRejected(_ report: LEDStateReport) {
         if report.containsFirmwareRejectedValue {
-            Console.out("note: value 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
+            Console.out(
+                "note: value 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
         }
     }
 

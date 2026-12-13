@@ -77,7 +77,8 @@ public final class HIDDeviceConnection {
     }
 
     /// Starts delivering Input Reports to `handler` (on the main actor, while the main run loop runs).
-    public func startInputReports(_ handler: @escaping @MainActor (InputReportEvent) -> Void) throws(HIDTransportError) {
+    public func startInputReports(_ handler: @escaping @MainActor (InputReportEvent) -> Void) throws(HIDTransportError)
+    {
         guard isOpen, let context = retainedSelf else { throw HIDTransportError.connectionClosed }
         inputHandler = handler
         guard !isReceivingInput else { return }

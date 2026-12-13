@@ -3,6 +3,7 @@
 
 import SWSCKit
 import Testing
+
 @testable import SWSCRuntime
 
 /// A virtual-clock `MacroScheduling`: scheduled work runs synchronously inside `advance(by:)`,
@@ -45,9 +46,11 @@ final class ManualMacroScheduler: MacroScheduling {
     /// Moves the virtual clock forward, running due work in deadline order (including work it schedules).
     func advance(by delay: Duration) {
         let target = now + delay
-        while let next = queue
+        while let next =
+            queue
             .filter({ $0.action != nil && $0.deadline <= target })
-            .min(by: { ($0.deadline, $0.sequence) < ($1.deadline, $1.sequence) }) {
+            .min(by: { ($0.deadline, $0.sequence) < ($1.deadline, $1.sequence) })
+        {
             queue.removeAll { $0 === next }
             now = next.deadline
             let action = next.action
@@ -102,16 +105,17 @@ struct MacroRunnerPlaybackTests {
     func stepOrderingAndDelays() {
         let (runner, synthesizer, scheduler) = makeRunner()
         let source = MacroSource.button(.button1)
-        let result = runner.trigger(macro([
-            .keyDown(keyCode: keyA, modifiers: [.shift]),
-            .delay(milliseconds: 50),
-            .keyTap(KeyCombo(keyCode: keyS, modifiers: [.command])),
-            .mouseClick(button: .left, clickCount: 2),
-            .delay(milliseconds: 0),
-            .keyUp(keyCode: keyA, modifiers: [.shift]),
-            .delay(milliseconds: 1_500),
-            .keyTap(KeyCombo(keyCode: keyD)),
-        ]), source: source)
+        let result = runner.trigger(
+            macro([
+                .keyDown(keyCode: keyA, modifiers: [.shift]),
+                .delay(milliseconds: 50),
+                .keyTap(KeyCombo(keyCode: keyS, modifiers: [.command])),
+                .mouseClick(button: .left, clickCount: 2),
+                .delay(milliseconds: 0),
+                .keyUp(keyCode: keyA, modifiers: [.shift]),
+                .delay(milliseconds: 1_500),
+                .keyTap(KeyCombo(keyCode: keyD)),
+            ]), source: source)
 
         #expect(result == .started)
         #expect(synthesizer.calls == [.keyDown(keyA, [.shift])])
@@ -120,12 +124,13 @@ struct MacroRunnerPlaybackTests {
         scheduler.advance(milliseconds: 49)
         #expect(synthesizer.calls.count == 1)
         scheduler.advance(milliseconds: 1)
-        #expect(synthesizer.calls == [
-            .keyDown(keyA, [.shift]),
-            .keyTap(keyS, [.command]),
-            .mouseClick(.left, 2),
-            .keyUp(keyA, [.shift]),
-        ])
+        #expect(
+            synthesizer.calls == [
+                .keyDown(keyA, [.shift]),
+                .keyTap(keyS, [.command]),
+                .mouseClick(.left, 2),
+                .keyUp(keyA, [.shift]),
+            ])
         #expect(scheduler.requestedDelays == [.milliseconds(50), .milliseconds(1_500)])
         #expect(runner.isRunning(source: source))
 
@@ -139,11 +144,12 @@ struct MacroRunnerPlaybackTests {
     @Test("A playOnce macro without positive delays completes inside trigger")
     func synchronousCompletion() {
         let (runner, synthesizer, scheduler) = makeRunner()
-        let result = runner.trigger(macro([
-            .keyTap(KeyCombo(keyCode: keyA)),
-            .delay(milliseconds: 0),
-            .mouseClick(button: .right, clickCount: 1),
-        ]), source: .button(.button2))
+        let result = runner.trigger(
+            macro([
+                .keyTap(KeyCombo(keyCode: keyA)),
+                .delay(milliseconds: 0),
+                .mouseClick(button: .right, clickCount: 1),
+            ]), source: .button(.button2))
         #expect(result == .completed)
         #expect(synthesizer.calls == [.keyTap(keyA, []), .mouseClick(.right, 1)])
         #expect(scheduler.requestedDelays.isEmpty)
@@ -154,10 +160,13 @@ struct MacroRunnerPlaybackTests {
     func repeatWhileHeld() {
         let (runner, synthesizer, scheduler) = makeRunner()
         let source = MacroSource.button(.button4)
-        runner.trigger(macro(.repeatWhileHeld, .cancelPrevious, [
-            .keyTap(KeyCombo(keyCode: keyA)),
-            .delay(milliseconds: 100),
-        ]), source: source)
+        runner.trigger(
+            macro(
+                .repeatWhileHeld, .cancelPrevious,
+                [
+                    .keyTap(KeyCombo(keyCode: keyA)),
+                    .delay(milliseconds: 100),
+                ]), source: source)
 
         scheduler.advance(milliseconds: 350)
         #expect(synthesizer.calls == Array(repeating: .keyTap(keyA, []), count: 4))
@@ -184,8 +193,9 @@ struct MacroRunnerPlaybackTests {
         scheduler.advance(milliseconds: 100)
         #expect(synthesizer.calls.count == 4)
 
-        let clamped = MacroRunner(synthesizer: FakeEventSynthesizer(), scheduler: ManualMacroScheduler(),
-                                  zeroDelayRepeatInterval: .zero)
+        let clamped = MacroRunner(
+            synthesizer: FakeEventSynthesizer(), scheduler: ManualMacroScheduler(),
+            zeroDelayRepeatInterval: .zero)
         #expect(clamped.zeroDelayRepeatInterval == .milliseconds(1))
     }
 
@@ -193,10 +203,12 @@ struct MacroRunnerPlaybackTests {
     func toggleRepeat() {
         let (runner, synthesizer, scheduler) = makeRunner()
         let source = MacroSource.button(.button6)
-        let toggle = macro(.toggleRepeat, .ignoreWhileRunning, [
-            .keyTap(KeyCombo(keyCode: keyA)),
-            .delay(milliseconds: 100),
-        ])
+        let toggle = macro(
+            .toggleRepeat, .ignoreWhileRunning,
+            [
+                .keyTap(KeyCombo(keyCode: keyA)),
+                .delay(milliseconds: 100),
+            ])
 
         #expect(runner.trigger(toggle, source: source) == .started)
         #expect(!runner.release(source: source))
@@ -242,19 +254,23 @@ struct MacroRunnerOverlapTests {
     @Test("cancelPrevious releases the running macro's keys before the new macro starts")
     func cancelPrevious() {
         let (runner, synthesizer, scheduler) = makeRunner()
-        runner.trigger(macro(.repeatWhileHeld, .cancelPrevious, [
-            .keyDown(keyCode: keyA, modifiers: [.option]),
-            .delay(milliseconds: 500),
-            .keyUp(keyCode: keyA, modifiers: [.option]),
-        ]), source: .button(.button1))
+        runner.trigger(
+            macro(
+                .repeatWhileHeld, .cancelPrevious,
+                [
+                    .keyDown(keyCode: keyA, modifiers: [.option]),
+                    .delay(milliseconds: 500),
+                    .keyUp(keyCode: keyA, modifiers: [.option]),
+                ]), source: .button(.button1))
 
         let result = runner.trigger(macro([.keyTap(KeyCombo(keyCode: keyS))]), source: .button(.button2))
         #expect(result == .completed)
-        #expect(synthesizer.calls == [
-            .keyDown(keyA, [.option]),
-            .keyUp(keyA, [.option]),
-            .keyTap(keyS, []),
-        ])
+        #expect(
+            synthesizer.calls == [
+                .keyDown(keyA, [.option]),
+                .keyUp(keyA, [.option]),
+                .keyTap(keyS, []),
+            ])
         #expect(!runner.isRunning)
         #expect(scheduler.pendingCount == 0)
         #expect(synthesizer.tracker.isIdle)
@@ -263,7 +279,9 @@ struct MacroRunnerOverlapTests {
     @Test("Re-triggering the same playOnce source with cancelPrevious restarts it cleanly")
     func restartSameSource() {
         let (runner, synthesizer, _) = makeRunner()
-        let hold = macro([.keyDown(keyCode: keyA, modifiers: []), .delay(milliseconds: 100), .keyUp(keyCode: keyA, modifiers: [])])
+        let hold = macro([
+            .keyDown(keyCode: keyA, modifiers: []), .delay(milliseconds: 100), .keyUp(keyCode: keyA, modifiers: []),
+        ])
         runner.trigger(hold, source: .button(.button1))
         #expect(runner.trigger(hold, source: .button(.button1)) == .started)
         #expect(synthesizer.calls == [.keyDown(keyA, []), .keyUp(keyA, []), .keyDown(keyA, [])])
@@ -294,13 +312,14 @@ struct MacroRunnerSafetyTests {
     func midDelayCancel() {
         let (runner, synthesizer, scheduler) = makeRunner()
         let source = MacroSource.button(.button3)
-        runner.trigger(macro([
-            .keyDown(keyCode: keyA, modifiers: [.command]),
-            .keyDown(keyCode: keyS, modifiers: []),
-            .delay(milliseconds: 5_000),
-            .keyUp(keyCode: keyS, modifiers: []),
-            .keyUp(keyCode: keyA, modifiers: [.command]),
-        ]), source: source)
+        runner.trigger(
+            macro([
+                .keyDown(keyCode: keyA, modifiers: [.command]),
+                .keyDown(keyCode: keyS, modifiers: []),
+                .delay(milliseconds: 5_000),
+                .keyUp(keyCode: keyS, modifiers: []),
+                .keyUp(keyCode: keyA, modifiers: [.command]),
+            ]), source: source)
         #expect(synthesizer.tracker.activeKeys == [keyA, keyS])
 
         #expect(runner.cancel(source: source))
@@ -317,11 +336,12 @@ struct MacroRunnerSafetyTests {
     @Test("Unbalanced keyDown steps are released when the macro completes")
     func unbalancedCompletion() {
         let (runner, synthesizer, scheduler) = makeRunner()
-        runner.trigger(macro([
-            .keyDown(keyCode: keyA, modifiers: [.shift]),
-            .delay(milliseconds: 10),
-            .keyTap(KeyCombo(keyCode: keyS)),
-        ]), source: .button(.button1))
+        runner.trigger(
+            macro([
+                .keyDown(keyCode: keyA, modifiers: [.shift]),
+                .delay(milliseconds: 10),
+                .keyTap(KeyCombo(keyCode: keyS)),
+            ]), source: .button(.button1))
         scheduler.advance(milliseconds: 10)
         #expect(synthesizer.calls == [.keyDown(keyA, [.shift]), .keyTap(keyS, []), .keyUp(keyA, [.shift])])
         #expect(synthesizer.tracker.isIdle)
@@ -333,12 +353,15 @@ struct MacroRunnerSafetyTests {
         // A regular keyHold button holds Left Arrow.
         synthesizer.keyDown(leftArrow, modifiers: [])
 
-        runner.trigger(macro(.toggleRepeat, .cancelPrevious, [
-            .keyDown(keyCode: leftArrow, modifiers: []),
-            .keyDown(keyCode: keyS, modifiers: [.shift]),
-            .mouseClick(button: .left, clickCount: 1),
-            .delay(milliseconds: 1_000),
-        ]), source: .control("left"))
+        runner.trigger(
+            macro(
+                .toggleRepeat, .cancelPrevious,
+                [
+                    .keyDown(keyCode: leftArrow, modifiers: []),
+                    .keyDown(keyCode: keyS, modifiers: [.shift]),
+                    .mouseClick(button: .left, clickCount: 1),
+                    .delay(milliseconds: 1_000),
+                ]), source: .control("left"))
         #expect(synthesizer.tracker.holdCount(ofKey: leftArrow) == 2)
 
         runner.cancelAll()
@@ -368,11 +391,14 @@ struct MacroRunnerSafetyTests {
     func repeatedKeyDownHeldOnce() {
         let (runner, synthesizer, scheduler) = makeRunner()
         let source = MacroSource.button(.button1)
-        runner.trigger(macro(.repeatWhileHeld, .cancelPrevious, [
-            .keyDown(keyCode: keyA, modifiers: []),
-            .mouseClick(button: .left, clickCount: 1),
-            .delay(milliseconds: 50),
-        ]), source: source)
+        runner.trigger(
+            macro(
+                .repeatWhileHeld, .cancelPrevious,
+                [
+                    .keyDown(keyCode: keyA, modifiers: []),
+                    .mouseClick(button: .left, clickCount: 1),
+                    .delay(milliseconds: 50),
+                ]), source: source)
         scheduler.advance(milliseconds: 200)
         #expect(synthesizer.calls.filter { $0 == .keyDown(keyA, []) }.count == 1)
         #expect(synthesizer.calls.filter { $0 == .mouseClick(.left, 1) }.count == 5)
@@ -427,8 +453,9 @@ struct MacroRunnerStateTests {
         let scheduler = ManualMacroScheduler()
         let runner = MacroRunner(synthesizer: synthesizer, scheduler: scheduler)
 
-        let result = runner.trigger(macro([.keyTap(KeyCombo(keyCode: keyA)), .delay(milliseconds: 100)]),
-                                    source: .button(.button1))
+        let result = runner.trigger(
+            macro([.keyTap(KeyCombo(keyCode: keyA)), .delay(milliseconds: 100)]),
+            source: .button(.button1))
         #expect(result == .accessibilityNotTrusted)
         #expect(!runner.isRunning)
         #expect(poster.events.isEmpty)
@@ -443,13 +470,14 @@ struct MacroRunnerStateTests {
         var changes: [Set<MappableButton>] = []
         runner.onActiveButtonsChange = { changes.append($0) }
 
-        runner.trigger(macro([
-            .keyDown(keyCode: keyA, modifiers: []),
-            .delay(milliseconds: 100),
-            .keyTap(KeyCombo(keyCode: keyS)),
-            .delay(milliseconds: 100),
-            .keyTap(KeyCombo(keyCode: keyD)),
-        ]), source: .button(.button2))
+        runner.trigger(
+            macro([
+                .keyDown(keyCode: keyA, modifiers: []),
+                .delay(milliseconds: 100),
+                .keyTap(KeyCombo(keyCode: keyS)),
+                .delay(milliseconds: 100),
+                .keyTap(KeyCombo(keyCode: keyD)),
+            ]), source: .button(.button2))
         #expect(synthesizer.tracker.isHeld(key: keyA))
         _ = poster.take()
 
@@ -491,13 +519,14 @@ struct TaskMacroSchedulerTests {
         let synthesizer = FakeEventSynthesizer()
         let runner = MacroRunner(synthesizer: synthesizer, scheduler: scheduler)
 
-        runner.trigger(macro([
-            .keyTap(KeyCombo(keyCode: keyA)),
-            .delay(milliseconds: 5_000),
-            .keyTap(KeyCombo(keyCode: keyS)),
-            .delay(milliseconds: 60_000),
-            .keyTap(KeyCombo(keyCode: keyD)),
-        ]), source: .button(.button1))
+        runner.trigger(
+            macro([
+                .keyTap(KeyCombo(keyCode: keyA)),
+                .delay(milliseconds: 5_000),
+                .keyTap(KeyCombo(keyCode: keyS)),
+                .delay(milliseconds: 60_000),
+                .keyTap(KeyCombo(keyCode: keyD)),
+            ]), source: .button(.button1))
         await settle { !runner.isRunning }
 
         #expect(!runner.isRunning)
@@ -527,11 +556,12 @@ struct TaskMacroSchedulerTests {
         let synthesizer = FakeEventSynthesizer()
         let runner = MacroRunner(synthesizer: synthesizer)
         let source = MacroSource.button(.button1)
-        runner.trigger(macro([
-            .keyDown(keyCode: keyA, modifiers: []),
-            .delay(milliseconds: 60_000),
-            .keyTap(KeyCombo(keyCode: keyS)),
-        ]), source: source)
+        runner.trigger(
+            macro([
+                .keyDown(keyCode: keyA, modifiers: []),
+                .delay(milliseconds: 60_000),
+                .keyTap(KeyCombo(keyCode: keyS)),
+            ]), source: source)
         for _ in 0..<20 { await Task.yield() }
         #expect(runner.cancel(source: source))
         #expect(synthesizer.tracker.isIdle)
