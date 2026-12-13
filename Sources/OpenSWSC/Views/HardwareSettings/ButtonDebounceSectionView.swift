@@ -1,7 +1,7 @@
 // Button debounce controls: global `shiftDebounce` and per-button overrides for all 12 physical buttons.
 
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 /// Configures global Shift debounce and optional per-button overrides (`PhysicalButton.allCases`).
 /// Shares the single `draft` binding owned by the parent tab so puck and debounce edits never conflict.
@@ -61,9 +61,11 @@ struct ButtonDebounceSectionView: View {
 
             Section {
                 if sortedOverriddenButtons.isEmpty {
-                    Text("No per-button overrides. Shift 1–3 inherit Global Shift Debounce; all other buttons use 0 ms.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "No per-button overrides. Shift 1–3 inherit Global Shift Debounce; all other buttons use 0 ms."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 } else {
                     ForEach(sortedOverriddenButtons, id: \.self) { button in
                         if let config = draft.buttonDebounceOverrides[button] {
@@ -132,7 +134,9 @@ private struct ButtonDebounceOverrideRow: View {
                         .labelStyle(.iconOnly)
                 }
                 .buttonStyle(.borderless)
-                .help("Revert \(button.displayName) to default (\(inheritedDefault.pressMs)/\(inheritedDefault.releaseMs) ms)")
+                .help(
+                    "Revert \(button.displayName) to default (\(inheritedDefault.pressMs)/\(inheritedDefault.releaseMs) ms)"
+                )
             }
 
             TuningSliderRow(

@@ -152,12 +152,14 @@ public final class CGEventSynthesizer: EventSynthesizing {
         let location = poster.cursorLocation()
         let modifiers = tracker.activeModifiers
         for clickState in 1...clickCount {
-            poster.post(SyntheticEvent(
-                kind: .mouseDown(button, clickState: clickState), modifiers: modifiers, location: location
-            ))
-            poster.post(SyntheticEvent(
-                kind: .mouseUp(button, clickState: clickState), modifiers: modifiers, location: location
-            ))
+            poster.post(
+                SyntheticEvent(
+                    kind: .mouseDown(button, clickState: clickState), modifiers: modifiers, location: location
+                ))
+            poster.post(
+                SyntheticEvent(
+                    kind: .mouseUp(button, clickState: clickState), modifiers: modifiers, location: location
+                ))
         }
         return .posted(eventCount: clickCount * 2)
     }
@@ -190,9 +192,10 @@ public final class CGEventSynthesizer: EventSynthesizing {
     public func scroll(deltaX: Int, deltaY: Int, unit: ScrollUnit) -> SynthesisOutcome {
         guard deltaX != 0 || deltaY != 0 else { return .noChange }
         guard isTrusted() else { return .accessibilityNotTrusted }
-        poster.post(SyntheticEvent(
-            kind: .scroll(deltaX: deltaX, deltaY: deltaY, unit: unit), modifiers: tracker.activeModifiers
-        ))
+        poster.post(
+            SyntheticEvent(
+                kind: .scroll(deltaX: deltaX, deltaY: deltaY, unit: unit), modifiers: tracker.activeModifiers
+            ))
         return .posted(eventCount: 1)
     }
 
@@ -212,7 +215,9 @@ public final class CGEventSynthesizer: EventSynthesizing {
 
     /// Posts releases best effort: they are always sent, even without Accessibility, because a
     /// dropped release is harmless and a delivered one prevents a stuck key.
-    private func postRelease(_ transitions: [OutputTransition], startingWith modifiers: Set<KeyModifier>) -> SynthesisOutcome {
+    private func postRelease(_ transitions: [OutputTransition], startingWith modifiers: Set<KeyModifier>)
+        -> SynthesisOutcome
+    {
         guard !transitions.isEmpty else { return .noChange }
         return post(transitions, startingWith: modifiers, trusted: isTrusted())
     }

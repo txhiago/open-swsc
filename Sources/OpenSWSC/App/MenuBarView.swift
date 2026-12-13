@@ -1,9 +1,9 @@
 // The Menu Bar menu: live status, pause, the quick profile picker, permissions, and quit.
 
 import AppKit
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 struct MenuBarView: View {
     let model: AppModel
@@ -21,7 +21,9 @@ struct MenuBarView: View {
             } else {
                 Text(AppModel.describe(snapshot.connectionState))
             }
-            Text("Profile: \(snapshot.activeProfile?.name ?? "None") (\(AppModel.describe(snapshot.profileResolutionReason)))")
+            Text(
+                "Profile: \(snapshot.activeProfile?.name ?? "None") (\(AppModel.describe(snapshot.profileResolutionReason)))"
+            )
             Text("Switch: \(snapshot.profileSwitchPosition.rawValue) · Layer: \(AppModel.describe(snapshot.shiftMask))")
             if !snapshot.activeMacroButtons.isEmpty {
                 Text("Macros running: \(Self.names(of: snapshot.activeMacroButtons))")
@@ -40,16 +42,22 @@ struct MenuBarView: View {
 
         Divider()
 
-        Toggle("Pause Mapping", isOn: Binding(
-            get: { model.snapshot.isPaused },
-            set: { model.setPaused($0) }
-        ))
+        Toggle(
+            "Pause Mapping",
+            isOn: Binding(
+                get: { model.snapshot.isPaused },
+                set: { model.setPaused($0) }
+            )
+        )
         .keyboardShortcut("p")
 
-        Picker("Profile", selection: Binding<UUID?>(
-            get: { model.snapshot.manualPinnedProfileID },
-            set: { model.setManualProfilePin($0) }
-        )) {
+        Picker(
+            "Profile",
+            selection: Binding<UUID?>(
+                get: { model.snapshot.manualPinnedProfileID },
+                set: { model.setManualProfilePin($0) }
+            )
+        ) {
             Text("Automatic (Follow Active App)").tag(UUID?.none)
             Divider()
             ForEach(model.profiles) { profile in

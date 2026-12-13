@@ -5,8 +5,8 @@
 // never observes `NSWorkspace` notifications here; frontmost-app monitoring belongs to `SWSCRuntime`.
 
 import AppKit
-import SwiftUI
 import SWSCKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// A resolved app for display: its name and icon when installed, else just the bundle ID.
@@ -26,7 +26,8 @@ enum AppLookup {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return AppIdentity(bundleID: bundleID, name: nil, icon: nil)
         }
-        return AppIdentity(bundleID: bundleID, name: displayName(of: url), icon: NSWorkspace.shared.icon(forFile: url.path))
+        return AppIdentity(
+            bundleID: bundleID, name: displayName(of: url), icon: NSWorkspace.shared.icon(forFile: url.path))
     }
 
     /// The running regular (Dock) apps except OpenSWSC, deduplicated by normalized bundle ID and sorted by
@@ -37,8 +38,9 @@ enum AppLookup {
         var result: [AppIdentity] = []
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             guard let bundleID = app.bundleIdentifier.flatMap(ProfileEdits.normalizedBundleID),
-                  bundleID != ownBundleID,
-                  seen.insert(bundleID).inserted else { continue }
+                bundleID != ownBundleID,
+                seen.insert(bundleID).inserted
+            else { continue }
             result.append(AppIdentity(bundleID: bundleID, name: app.localizedName, icon: app.icon))
         }
         return result.sorted { lhs, rhs in
@@ -59,7 +61,8 @@ enum AppLookup {
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard let bundleID = Bundle(url: url)?.bundleIdentifier.flatMap(ProfileEdits.normalizedBundleID) else {
-            throw AppLookupError(message: "\(url.lastPathComponent) has no bundle identifier, so it cannot be associated.")
+            throw AppLookupError(
+                message: "\(url.lastPathComponent) has no bundle identifier, so it cannot be associated.")
         }
         return bundleID
     }

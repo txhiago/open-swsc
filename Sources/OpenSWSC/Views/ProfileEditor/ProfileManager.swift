@@ -2,8 +2,8 @@
 // and set the profile-wide options (default fallback profile, Base-layer fallback).
 
 import AppKit
-import SwiftUI
 import SWSCKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// The profile commands shared by the toolbar menu and the empty state.
@@ -49,10 +49,13 @@ struct ProfileBar: View {
         let selected = model.selectedProfile
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Picker("Profile", selection: Binding(
-                    get: { model.selectedProfileID },
-                    set: { model.selectProfile($0) }
-                )) {
+                Picker(
+                    "Profile",
+                    selection: Binding(
+                        get: { model.selectedProfileID },
+                        set: { model.selectProfile($0) }
+                    )
+                ) {
                     if selected == nil {
                         Text("Choose a profile").tag(UUID?.none)
                     }
@@ -112,10 +115,13 @@ private struct ActiveProfileStatus: View {
         let active = model.snapshot.activeProfile
         let isSelectedActive = active != nil && active?.id == model.selectedProfileID
         Label {
-            Text(isSelectedActive ? "Active now (\(AppModel.describe(model.snapshot.profileResolutionReason)))"
-                : "Active now: \(active?.name ?? "none")")
-                .lineLimit(1)
-                .truncationMode(.tail)
+            Text(
+                isSelectedActive
+                    ? "Active now (\(AppModel.describe(model.snapshot.profileResolutionReason)))"
+                    : "Active now: \(active?.name ?? "none")"
+            )
+            .lineLimit(1)
+            .truncationMode(.tail)
         } icon: {
             Image(systemName: isSelectedActive ? "checkmark.circle.fill" : "circle.dashed")
                 .foregroundStyle(isSelectedActive ? Color.green : Color.secondary)
@@ -143,27 +149,31 @@ struct ProfileSettingsSections: View {
                 profile.wrappedValue = updated
                 return profile.wrappedValue.name == name
             }
-            Toggle(isOn: Binding(
-                get: { model.settings.defaultProfileID == profileID },
-                set: { isDefault in
-                    if isDefault {
-                        model.setDefaultProfile(profileID)
-                    } else if model.settings.defaultProfileID == profileID {
-                        model.setDefaultProfile(nil)
+            Toggle(
+                isOn: Binding(
+                    get: { model.settings.defaultProfileID == profileID },
+                    set: { isDefault in
+                        if isDefault {
+                            model.setDefaultProfile(profileID)
+                        } else if model.settings.defaultProfileID == profileID {
+                            model.setDefaultProfile(nil)
+                        }
                     }
-                }
-            )) {
+                )
+            ) {
                 Text("Default profile")
                 Text("Used when no profile is associated with the app in front.")
             }
-            Toggle(isOn: Binding(
-                get: { value.fallbackToBaseLayer },
-                set: { enabled in
-                    var updated = profile.wrappedValue
-                    updated.fallbackToBaseLayer = enabled
-                    if updated != profile.wrappedValue { profile.wrappedValue = updated }
-                }
-            )) {
+            Toggle(
+                isOn: Binding(
+                    get: { value.fallbackToBaseLayer },
+                    set: { enabled in
+                        var updated = profile.wrappedValue
+                        updated.fallbackToBaseLayer = enabled
+                        if updated != profile.wrappedValue { profile.wrappedValue = updated }
+                    }
+                )
+            ) {
                 Text("Shift layers fall back to Base")
                 Text("A button without a binding in a Shift layer uses its Base-layer binding.")
             }

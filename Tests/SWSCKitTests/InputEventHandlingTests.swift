@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 /// Input report callbacks with a failure status must never be decoded, printed as reports,
@@ -58,9 +59,9 @@ struct InputEventHandlingTests {
         sampler.addSeed(try InputReport(bytes: InputReportFixture.bytes(x: 1)))
         sampler.add(event(InputReportFixture.bytes(x: -1)))
         sampler.add(event(InputReportFixture.bytes(x: 2)))
-        sampler.add(event(InputReportFixture.bytes(x: 500), result: .aborted)) // stale outlier
+        sampler.add(event(InputReportFixture.bytes(x: 500), result: .aborted))  // stale outlier
         sampler.add(event([], result: .overrun))
-        sampler.add(event([0x02, 0, 0, 0, 0, 0, 0])) // wrong report ID
+        sampler.add(event([0x02, 0, 0, 0, 0, 0, 0]))  // wrong report ID
 
         #expect(sampler.analyzer.sampleCount == 3)
         #expect(sampler.seedCount == 1)
@@ -70,7 +71,7 @@ struct InputEventHandlingTests {
 
         let x = try #require(sampler.analyzer.summary()).x
         #expect(x.min == -1)
-        #expect(x.max == 2) // the stale 500 never reached the statistics
+        #expect(x.max == 2)  // the stale 500 never reached the statistics
     }
 
     // MARK: MonitorEventFilter

@@ -1,9 +1,9 @@
 // HID transport open mode, auto-switch behavior, live device metadata, storage, and copyable diagnostics.
 
 import AppKit
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// Configures HID open mode and self-app switching, and displays live device metadata and copyable diagnostics.
 struct TransportDiagnosticsSectionView: View {
@@ -26,12 +26,15 @@ struct TransportDiagnosticsSectionView: View {
     var body: some View {
         Group {
             Section {
-                Toggle("Launch OpenSWSC at Login", isOn: Binding(
-                    get: { loginItemStatus.isRegisteredOrPending },
-                    set: { enabled in
-                        onToggleLaunchAtLogin(enabled)
-                    }
-                ))
+                Toggle(
+                    "Launch OpenSWSC at Login",
+                    isOn: Binding(
+                        get: { loginItemStatus.isRegisteredOrPending },
+                        set: { enabled in
+                            onToggleLaunchAtLogin(enabled)
+                        }
+                    )
+                )
                 .disabled(!loginItemStatus.isAvailable)
 
                 LabeledContent("Status", value: LoginItemManager.statusTitle(for: loginItemStatus))
@@ -55,15 +58,18 @@ struct TransportDiagnosticsSectionView: View {
             }
 
             Section {
-                Picker("HID Open Mode", selection: Binding(
-                    get: { settings.hidOpenMode },
-                    set: { mode in
-                        guard mode != settings.hidOpenMode else { return }
-                        var updated = settings
-                        updated.hidOpenMode = mode
-                        onCommitSettings(updated)
-                    }
-                )) {
+                Picker(
+                    "HID Open Mode",
+                    selection: Binding(
+                        get: { settings.hidOpenMode },
+                        set: { mode in
+                            guard mode != settings.hidOpenMode else { return }
+                            var updated = settings
+                            updated.hidOpenMode = mode
+                            onCommitSettings(updated)
+                        }
+                    )
+                ) {
                     ForEach(HIDOpenMode.allCases, id: \.self) { mode in
                         Text(HardwareSettingsFormatting.openModeTitle(mode)).tag(mode)
                     }
@@ -74,15 +80,17 @@ struct TransportDiagnosticsSectionView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Toggle("Keep active profile while OpenSWSC is in front", isOn: Binding(
-                    get: { settings.ignoreSelfAppForAutoSwitch },
-                    set: { enabled in
-                        guard enabled != settings.ignoreSelfAppForAutoSwitch else { return }
-                        var updated = settings
-                        updated.ignoreSelfAppForAutoSwitch = enabled
-                        onCommitSettings(updated)
-                    }
-                ))
+                Toggle(
+                    "Keep active profile while OpenSWSC is in front",
+                    isOn: Binding(
+                        get: { settings.ignoreSelfAppForAutoSwitch },
+                        set: { enabled in
+                            guard enabled != settings.ignoreSelfAppForAutoSwitch else { return }
+                            var updated = settings
+                            updated.ignoreSelfAppForAutoSwitch = enabled
+                            onCommitSettings(updated)
+                        }
+                    ))
             } header: {
                 Text("HID Transport & Switching")
             } footer: {
@@ -100,7 +108,8 @@ struct TransportDiagnosticsSectionView: View {
                     Button("Retry Connection", action: onRetryConnect)
                 }
 
-                LabeledContent("Active Open Mode", value: "\(snapshot.openMode.rawValue) (\(snapshot.openMode.ioKitOptionName))")
+                LabeledContent(
+                    "Active Open Mode", value: "\(snapshot.openMode.rawValue) (\(snapshot.openMode.ioKitOptionName))")
 
                 if let error = snapshot.lastTransportError {
                     VStack(alignment: .leading, spacing: 4) {
@@ -185,7 +194,9 @@ struct TransportDiagnosticsSectionView: View {
             } header: {
                 Text("Diagnostics")
             } footer: {
-                Text("Diagnostic snapshots include connection, permissions, LED state, and version info — never your profile bindings or macros.")
+                Text(
+                    "Diagnostic snapshots include connection, permissions, LED state, and version info — never your profile bindings or macros."
+                )
             }
         }
         .task(id: copiedToken) {

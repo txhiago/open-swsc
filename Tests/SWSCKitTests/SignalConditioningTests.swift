@@ -2,6 +2,7 @@
 // Offline only: every input is a captured or synthetic Input Report; the clock is injected.
 
 import Testing
+
 @testable import SWSCKit
 
 /// A fixed timeline: every instant is an offset from one base instant, so results are deterministic.
@@ -30,8 +31,9 @@ struct ButtonDebouncerTests {
     static let shift2Down = CapturedInputReportTests.buttonFrames[9].bytes
     static let restingFrame = CapturedFrames.center
 
-    @Test("Captured button frames commit presses instantly; only Shift releases are held",
-          arguments: CapturedInputReportTests.buttonFrames)
+    @Test(
+        "Captured button frames commit presses instantly; only Shift releases are held",
+        arguments: CapturedInputReportTests.buttonFrames)
     func capturedFrames(_ frame: CapturedInputReportTests.ButtonFrame) throws {
         let time = Timeline()
         let button = try #require(PhysicalButton.allCases.first { $0.hidButtonNumber == frame.button })
@@ -110,7 +112,8 @@ struct ButtonDebouncerTests {
         #expect(debouncer.debounce(for: .shift3) == .shiftDefault)
         #expect(debouncer.debounce(for: .button1) == DebounceConfig.none)
 
-        let all = PhysicalButton.shift1.buttonMaskBit | PhysicalButton.shift2.buttonMaskBit
+        let all =
+            PhysicalButton.shift1.buttonMaskBit | PhysicalButton.shift2.buttonMaskBit
             | PhysicalButton.shift3.buttonMaskBit | PhysicalButton.button1.buttonMaskBit
         #expect(debouncer.process(mask: all, at: time.at(0)).pressed == [.button1, .shift1, .shift2, .shift3])
 
@@ -150,10 +153,11 @@ struct ButtonDebouncerTests {
         var debouncer = ButtonDebouncer(tuning: tuning)
         debouncer.process(mask: PhysicalButton.button1.buttonMaskBit, at: time.at(0))
         let update = debouncer.process(mask: 0, at: time.at(50))
-        #expect(update.edges == [
-            ButtonEdge(button: .button1, kind: .pressed, instant: time.at(20)),
-            ButtonEdge(button: .button1, kind: .released, instant: time.at(50)),
-        ])
+        #expect(
+            update.edges == [
+                ButtonEdge(button: .button1, kind: .pressed, instant: time.at(20)),
+                ButtonEdge(button: .button1, kind: .released, instant: time.at(50)),
+            ])
         #expect(update.previousMask == 0)
         #expect(update.debouncedMask == 0)
     }
@@ -167,8 +171,11 @@ struct ButtonDebouncerTests {
         longer.process(mask: shift1, at: time.at(0))
         longer.process(mask: 0, at: time.at(0))
         #expect(longer.nextDeadline == time.at(30))
-        #expect(longer.update(tuning: HardwareTuning(shiftDebounce: DebounceConfig(pressMs: 0, releaseMs: 100)),
-                              at: time.at(10)).isEmpty)
+        #expect(
+            longer.update(
+                tuning: HardwareTuning(shiftDebounce: DebounceConfig(pressMs: 0, releaseMs: 100)),
+                at: time.at(10)
+            ).isEmpty)
         #expect(longer.nextDeadline == time.at(100))
         #expect(longer.advance(to: time.at(30)).isEmpty)
         #expect(longer.advance(to: time.at(100)).released == [.shift1])
@@ -176,8 +183,9 @@ struct ButtonDebouncerTests {
         var shorter = ButtonDebouncer()
         shorter.process(mask: shift1, at: time.at(0))
         shorter.process(mask: 0, at: time.at(0))
-        let update = shorter.update(tuning: HardwareTuning(shiftDebounce: DebounceConfig(pressMs: 0, releaseMs: 5)),
-                                    at: time.at(10))
+        let update = shorter.update(
+            tuning: HardwareTuning(shiftDebounce: DebounceConfig(pressMs: 0, releaseMs: 5)),
+            at: time.at(10))
         #expect(update.edges == [ButtonEdge(button: .shift1, kind: .released, instant: time.at(10))])
         #expect(shorter.nextDeadline == nil)
     }
@@ -186,8 +194,9 @@ struct ButtonDebouncerTests {
     func reset() {
         let time = Timeline()
         var debouncer = ButtonDebouncer()
-        debouncer.process(mask: PhysicalButton.shift3.buttonMaskBit | PhysicalButton.button2.buttonMaskBit,
-                          at: time.at(0))
+        debouncer.process(
+            mask: PhysicalButton.shift3.buttonMaskBit | PhysicalButton.button2.buttonMaskBit,
+            at: time.at(0))
         debouncer.process(mask: PhysicalButton.button2.buttonMaskBit, at: time.at(5))
         #expect(debouncer.nextDeadline != nil)
 
@@ -230,8 +239,9 @@ struct AxisConditionerTests {
         ("Y back", .back), ("Rz counter-clockwise", .counterClockwise), ("Rz clockwise", .clockwise),
     ]
 
-    @Test("Captured axis extremes engage their named direction and reach +/-1.0",
-          arguments: CapturedInputReportTests.axisFrames)
+    @Test(
+        "Captured axis extremes engage their named direction and reach +/-1.0",
+        arguments: CapturedInputReportTests.axisFrames)
     func capturedExtremes(_ frame: CapturedInputReportTests.AxisFrame) throws {
         let time = Timeline()
         let expected = try #require(Self.directionFrames.first { $0.0 == frame.name }?.1)
@@ -281,8 +291,9 @@ struct AxisConditionerTests {
 
         // The puck springs back while Shift 3 is still held.
         let returned = try report(buttons: [.shift3])
-        #expect(conditioner.process(returned, after: debouncer.process(returned, at: time.at(40)), at: time.at(40))
-            .isEmpty)
+        #expect(
+            conditioner.process(returned, after: debouncer.process(returned, at: time.at(40)), at: time.at(40))
+                .isEmpty)
 
         let expiry = conditioner.advance(to: time.at(120))
         #expect(expiry == AxisUpdate(suppressionLifted: true))
@@ -332,9 +343,10 @@ struct AxisConditionerTests {
     ]
 
     @Test("Hysteresis: engage at |v| >= engage, stay while |v| > release", arguments: hysteresisCases)
-    func hysteresisBoundaries(_ testCase: HysteresisCase) {
+    func hysteresisBoundaries(_ testCase: HysteresisCase) throws {
         let time = Timeline()
-        let direction = PuckDirection(axis: testCase.axis, direction: testCase.sign < 0 ? .negative : .positive)!
+        let direction = try #require(
+            PuckDirection(axis: testCase.axis, direction: testCase.sign < 0 ? .negative : .positive))
         var conditioner = AxisConditioner()
         func feed(_ magnitude: Int, _ offset: Int) -> AxisUpdate {
             let value = testCase.sign * magnitude
@@ -375,8 +387,9 @@ struct AxisConditionerTests {
         let update = conditioner.process(x: 300, y: -300, rz: 250, at: time.at(0))
         #expect(update.engaged == [.right, .forward])
         #expect(conditioner.direction(of: .rz) == .neutral)
-        #expect(conditioner.process(x: 300, y: 0, rz: -320, at: time.at(5))
-            == AxisUpdate(released: [.forward], engaged: [.counterClockwise]))
+        #expect(
+            conditioner.process(x: 300, y: 0, rz: -320, at: time.at(5))
+                == AxisUpdate(released: [.forward], engaged: [.counterClockwise]))
     }
 
     @Test("Continuous: 0.0 at the deadzone edge, -512 -> -1.0, +511 -> +1.0")
@@ -491,8 +504,9 @@ struct AxisConditionerTests {
         #expect(disabled == AxisUpdate(engaged: [.left], suppressionLifted: true))
         #expect(conditioner.nextDeadline == nil)
 
-        let raised = conditioner.update(tuning: HardwareTuning(xyDiscreteEngage: 400, xyDiscreteRelease: 250),
-                                        at: time.at(70))
+        let raised = conditioner.update(
+            tuning: HardwareTuning(xyDiscreteEngage: 400, xyDiscreteRelease: 250),
+            at: time.at(70))
         #expect(raised == AxisUpdate(released: [.left]))
     }
 

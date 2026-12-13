@@ -32,7 +32,8 @@ extension ReportError: CustomStringConvertible {
         case let .ledSlotOutOfRange(slot):
             return "LED slot \(slot) is out of range (valid: 0...\(HardwareConstants.ledSlotCount - 1))."
         case let .ledValueOutOfRange(value):
-            return "LED value \(value) is out of range (valid: \(HardwareConstants.ledValueRange.lowerBound)...\(HardwareConstants.ledValueRange.upperBound))."
+            return
+                "LED value \(value) is out of range (valid: \(HardwareConstants.ledValueRange.lowerBound)...\(HardwareConstants.ledValueRange.upperBound))."
         case let .blinkTimingOutOfRange(field, value):
             return "Blink \(field.rawValue) value \(value) is out of range (valid: 1...255; 0 is the HID Null State)."
         }

@@ -159,7 +159,8 @@ public enum ProbeArgumentParser {
                 let lowText = try scanner.value(for: option)
                 let highText = try scanner.nextValue(for: option, label: "second payload byte")
                 guard let low = HexFormatting.parseByte(lowText), let high = HexFormatting.parseByte(highText) else {
-                    throw scanner.error("--raw expects two hex bytes, e.g. --raw 0x15 0x00 (got '\(lowText)' '\(highText)').")
+                    throw scanner.error(
+                        "--raw expects two hex bytes, e.g. --raw 0x15 0x00 (got '\(lowText)' '\(highText)').")
                 }
                 raw = (low, high)
                 actions.append(option.name)
@@ -245,7 +246,8 @@ public enum ProbeArgumentParser {
             throw scanner.error("blink requires both --on <1..255> and --off <1..255>.")
         }
         if !allowZero && (onTime == 0 || offTime == 0) {
-            throw scanner.error("Blink timing 0 is the HID Null State (valid range 1..255); pass --allow-zero to send it anyway.")
+            throw scanner.error(
+                "Blink timing 0 is the HID Null State (valid range 1..255); pass --allow-zero to send it anyway.")
         }
         if mode != nil && led == nil {
             throw scanner.error("--mode can only be used together with --led.")
@@ -265,7 +267,9 @@ public enum ProbeArgumentParser {
     private static func parseSlotList(_ text: String, scanner: ArgumentScanner) throws(ProbeArgumentError) -> [UInt8] {
         let parts = text.split(separator: ",", omittingEmptySubsequences: false)
         guard parts.count == HardwareConstants.ledSlotCount else {
-            throw scanner.error("--slots expects exactly \(HardwareConstants.ledSlotCount) comma-separated values (got \(parts.count)).")
+            throw scanner.error(
+                "--slots expects exactly \(HardwareConstants.ledSlotCount) comma-separated values (got \(parts.count))."
+            )
         }
         var values: [UInt8] = []
         for part in parts {
@@ -277,7 +281,9 @@ public enum ProbeArgumentParser {
         return values
     }
 
-    private static func rejectValue(_ value: UInt8?, with action: String, scanner: ArgumentScanner) throws(ProbeArgumentError) {
+    private static func rejectValue(_ value: UInt8?, with action: String, scanner: ArgumentScanner)
+        throws(ProbeArgumentError)
+    {
         if value != nil {
             throw scanner.error("--value cannot be combined with \(action).")
         }
@@ -352,7 +358,8 @@ struct ArgumentScanner {
 
     func integer(_ text: String, in range: ClosedRange<Int>, option: Option) throws(ProbeArgumentError) -> Int {
         guard let value = Int(text), range.contains(value) else {
-            throw error("Invalid value '\(text)' for \(option.name) (expected \(range.lowerBound)..\(range.upperBound)).")
+            throw error(
+                "Invalid value '\(text)' for \(option.name) (expected \(range.lowerBound)..\(range.upperBound)).")
         }
         return value
     }

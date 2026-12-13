@@ -100,7 +100,8 @@ public final class FrontmostAppMonitor {
 
     /// Reads `NSWorkspace.applicationUserInfoKey` from an activation notification.
     public static func extractApplication(from notification: Notification) -> ActiveApplicationInfo? {
-        guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+        guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        else {
             return nil
         }
         return ActiveApplicationInfo(application)

@@ -34,7 +34,8 @@ public enum PuckXYBinding: Codable, Hashable, Sendable {
     /// Maps deflection outside the deadzone to smooth 2D scrolling.
     case continuousScroll(speed: Double, invertX: Bool, invertY: Bool, curve: ResponseCurve)
     /// Maps deflection to relative cursor movement, optionally holding `holdMouseButton` while deflected.
-    case continuousMouse(speed: Double, invertX: Bool, invertY: Bool, curve: ResponseCurve, holdMouseButton: MouseButton?)
+    case continuousMouse(
+        speed: Double, invertX: Bool, invertY: Bool, curve: ResponseCurve, holdMouseButton: MouseButton?)
 
     /// The JSON `"type"` discriminator.
     public var typeName: String {

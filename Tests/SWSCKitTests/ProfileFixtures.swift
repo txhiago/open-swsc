@@ -1,68 +1,69 @@
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 /// Profile JSON fixtures and helpers shared by the profile test suites.
 enum ProfileFixtures {
     /// The exact example from `docs/profile-schema.md` Section 5 (kept in sync by `goldenFixtureMatchesDocs`).
     static let goldenProfileJSON = #"""
-    {
-      "schemaVersion": 1,
-      "id": "8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0",
-      "name": "RTS Generic",
-      "associatedBundleIDs": [
-        "com.blizzard.starcraft2"
-      ],
-      "fallbackToBaseLayer": true,
-      "tuningOverride": null,
-      "defaultAxes": {
-        "xy": {
-          "type": "discreteDirections",
-          "left": { "type": "keyHold", "combo": { "keyCode": 123, "modifiers": [], "displayHint": "←" } },
-          "right": { "type": "keyHold", "combo": { "keyCode": 124, "modifiers": [], "displayHint": "→" } },
-          "forward": { "type": "keyHold", "combo": { "keyCode": 126, "modifiers": [], "displayHint": "↑" } },
-          "back": { "type": "keyHold", "combo": { "keyCode": 125, "modifiers": [], "displayHint": "↓" } }
-        },
-        "rz": {
-          "type": "disabled"
-        }
-      },
-      "layers": {
-        "p1-s0": {
-          "buttons": {
-            "button1": {
-              "label": "Group 1",
-              "action": { "type": "keyTap", "combo": { "keyCode": 18, "modifiers": [], "displayHint": "1" } }
+        {
+          "schemaVersion": 1,
+          "id": "8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0",
+          "name": "RTS Generic",
+          "associatedBundleIDs": [
+            "com.blizzard.starcraft2"
+          ],
+          "fallbackToBaseLayer": true,
+          "tuningOverride": null,
+          "defaultAxes": {
+            "xy": {
+              "type": "discreteDirections",
+              "left": { "type": "keyHold", "combo": { "keyCode": 123, "modifiers": [], "displayHint": "←" } },
+              "right": { "type": "keyHold", "combo": { "keyCode": 124, "modifiers": [], "displayHint": "→" } },
+              "forward": { "type": "keyHold", "combo": { "keyCode": 126, "modifiers": [], "displayHint": "↑" } },
+              "back": { "type": "keyHold", "combo": { "keyCode": 125, "modifiers": [], "displayHint": "↓" } }
             },
-            "button2": {
-              "label": "Attack-Move",
-              "action": { "type": "keyTap", "combo": { "keyCode": 0, "modifiers": [], "displayHint": "A" } }
-            },
-            "zoomIn": {
-              "label": "Zoom In",
-              "action": { "type": "scrollStep", "deltaX": 0, "deltaY": 3 }
-            },
-            "zoomOut": {
-              "label": "Zoom Out",
-              "action": { "type": "scrollStep", "deltaX": 0, "deltaY": -3 }
+            "rz": {
+              "type": "disabled"
             }
           },
-          "axesOverride": null
-        },
-        "p1-s1": {
-          "buttons": {
-            "button1": {
-              "label": "Assign Group 1",
-              "action": { "type": "keyTap", "combo": { "keyCode": 18, "modifiers": ["control"], "displayHint": "⌃1" } }
+          "layers": {
+            "p1-s0": {
+              "buttons": {
+                "button1": {
+                  "label": "Group 1",
+                  "action": { "type": "keyTap", "combo": { "keyCode": 18, "modifiers": [], "displayHint": "1" } }
+                },
+                "button2": {
+                  "label": "Attack-Move",
+                  "action": { "type": "keyTap", "combo": { "keyCode": 0, "modifiers": [], "displayHint": "A" } }
+                },
+                "zoomIn": {
+                  "label": "Zoom In",
+                  "action": { "type": "scrollStep", "deltaX": 0, "deltaY": 3 }
+                },
+                "zoomOut": {
+                  "label": "Zoom Out",
+                  "action": { "type": "scrollStep", "deltaX": 0, "deltaY": -3 }
+                }
+              },
+              "axesOverride": null
+            },
+            "p1-s1": {
+              "buttons": {
+                "button1": {
+                  "label": "Assign Group 1",
+                  "action": { "type": "keyTap", "combo": { "keyCode": 18, "modifiers": ["control"], "displayHint": "⌃1" } }
+                }
+              },
+              "axesOverride": null
             }
-          },
-          "axesOverride": null
+          }
         }
-      }
-    }
-    """#
+        """#
 
-    static let goldenProfileID = UUID(uuidString: "8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0")!
+    static let goldenProfileID = UUID.fixture("8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0")
 
     /// The Section 5 example built in Swift.
     static var goldenProfile: Profile {
@@ -84,7 +85,8 @@ enum ProfileFixtures {
             layers: [
                 LayerKey(position: .position1, shiftMask: .base): Layer(buttons: [
                     .button1: ButtonBinding(label: "Group 1", action: .keyTap(KeyCombo(keyCode: 18, displayHint: "1"))),
-                    .button2: ButtonBinding(label: "Attack-Move", action: .keyTap(KeyCombo(keyCode: 0, displayHint: "A"))),
+                    .button2: ButtonBinding(
+                        label: "Attack-Move", action: .keyTap(KeyCombo(keyCode: 0, displayHint: "A"))),
                     .zoomIn: ButtonBinding(label: "Zoom In", action: .scrollStep(deltaX: 0, deltaY: 3)),
                     .zoomOut: ButtonBinding(label: "Zoom Out", action: .scrollStep(deltaX: 0, deltaY: -3)),
                 ]),
@@ -92,7 +94,7 @@ enum ProfileFixtures {
                     .button1: ButtonBinding(
                         label: "Assign Group 1",
                         action: .keyTap(KeyCombo(keyCode: 18, modifiers: [.control], displayHint: "⌃1"))
-                    ),
+                    )
                 ]),
             ]
         )
@@ -114,7 +116,7 @@ enum ProfileFixtures {
             ]
         )
         return Profile(
-            id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+            id: UUID.fixture("00000000-0000-4000-8000-000000000001"),
             name: "Kitchen Sink",
             associatedBundleIDs: ["com.apple.finder", "com.example.game"],
             fallbackToBaseLayer: false,
@@ -130,7 +132,8 @@ enum ProfileFixtures {
                 buttonDebounceOverrides: [.shift2: DebounceConfig(pressMs: 5, releaseMs: 60), .button1: .none]
             ),
             defaultAxes: AxisConfig(
-                xy: .continuousMouse(speed: 1.5, invertX: true, invertY: false, curve: .quadratic, holdMouseButton: .middle),
+                xy: .continuousMouse(
+                    speed: 1.5, invertX: true, invertY: false, curve: .quadratic, holdMouseButton: .middle),
                 rz: .continuousScroll(axis: .horizontal, speed: 0.75, invert: true, curve: .cubic)
             ),
             layers: [

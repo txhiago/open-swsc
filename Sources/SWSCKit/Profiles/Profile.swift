@@ -202,7 +202,8 @@ public struct Profile: Codable, Hashable, Sendable, Identifiable {
         try ProfileSchema.checkVersion(schemaVersion)
         id = try container.decode(UUID.self, forKey: .id)
         name = Self.normalizedName(try container.decode(String.self, forKey: .name))
-        associatedBundleIDs = Self.normalizedBundleIDs(try container.decode([String].self, forKey: .associatedBundleIDs))
+        associatedBundleIDs = Self.normalizedBundleIDs(
+            try container.decode([String].self, forKey: .associatedBundleIDs))
         fallbackToBaseLayer = try container.decode(Bool.self, forKey: .fallbackToBaseLayer)
         tuningOverride = try container.decodeIfPresent(HardwareTuning.self, forKey: .tuningOverride)
         defaultAxes = try container.decode(AxisConfig.self, forKey: .defaultAxes)

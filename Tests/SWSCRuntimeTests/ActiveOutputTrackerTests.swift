@@ -23,13 +23,15 @@ struct ActiveOutputTrackerKeyTests {
 
     @Test func comboPressesModifiersBeforeKeyAndReleasesThemAfter() {
         var tracker = ActiveOutputTracker()
-        #expect(tracker.pressKey(keyA, modifiers: [.shift, .command]) == [
-            .modifierDown(.command), .modifierDown(.shift), .keyDown(keyA),
-        ])
+        #expect(
+            tracker.pressKey(keyA, modifiers: [.shift, .command]) == [
+                .modifierDown(.command), .modifierDown(.shift), .keyDown(keyA),
+            ])
         #expect(tracker.activeModifiers == [.command, .shift])
-        #expect(tracker.releaseKey(keyA, modifiers: [.shift, .command]) == [
-            .keyUp(keyA), .modifierUp(.shift), .modifierUp(.command),
-        ])
+        #expect(
+            tracker.releaseKey(keyA, modifiers: [.shift, .command]) == [
+                .keyUp(keyA), .modifierUp(.shift), .modifierUp(.command),
+            ])
         #expect(tracker.isIdle)
     }
 
@@ -119,10 +121,11 @@ struct ActiveOutputTrackerKeyTests {
         #expect(tracker.releaseKey(leftShiftKey, modifiers: []) == [.modifierUp(.shift)])
     }
 
-    @Test(arguments: [
-        (UInt16(0x37), KeyModifier.command), (0x36, .command), (0x38, .shift), (0x3C, .shift),
-        (0x3A, .option), (0x3D, .option), (0x3B, .control), (0x3E, .control), (0x3F, .function),
-    ] as [(UInt16, KeyModifier)])
+    @Test(
+        arguments: [
+            (UInt16(0x37), KeyModifier.command), (0x36, .command), (0x38, .shift), (0x3C, .shift),
+            (0x3A, .option), (0x3D, .option), (0x3B, .control), (0x3E, .control), (0x3F, .function),
+        ] as [(UInt16, KeyModifier)])
     func modifierKeyCodeTable(_ keyCode: UInt16, _ modifier: KeyModifier) {
         #expect(KeyModifier(virtualKeyCode: keyCode) == modifier)
         #expect(KeyModifier(virtualKeyCode: modifier.virtualKeyCode) == modifier)
@@ -138,19 +141,21 @@ struct ActiveOutputTrackerKeyTests {
 struct ActiveOutputTrackerTapTests {
     @Test func tapWrapsTheKeyInItsModifiers() {
         let tracker = ActiveOutputTracker()
-        #expect(tracker.tapTransitions(keyS, modifiers: [.shift, .command]) == [
-            .modifierDown(.command), .modifierDown(.shift), .keyDown(keyS), .keyUp(keyS),
-            .modifierUp(.shift), .modifierUp(.command),
-        ])
+        #expect(
+            tracker.tapTransitions(keyS, modifiers: [.shift, .command]) == [
+                .modifierDown(.command), .modifierDown(.shift), .keyDown(keyS), .keyUp(keyS),
+                .modifierUp(.shift), .modifierUp(.command),
+            ])
     }
 
     @Test func tapKeepsAlreadyHeldModifiersHeld() {
         var tracker = ActiveOutputTracker()
         _ = tracker.pressKey(leftCommandKey, modifiers: [])
         let before = tracker
-        #expect(tracker.tapTransitions(keyS, modifiers: [.command, .shift]) == [
-            .modifierDown(.shift), .keyDown(keyS), .keyUp(keyS), .modifierUp(.shift),
-        ])
+        #expect(
+            tracker.tapTransitions(keyS, modifiers: [.command, .shift]) == [
+                .modifierDown(.shift), .keyDown(keyS), .keyUp(keyS), .modifierUp(.shift),
+            ])
         #expect(tracker == before)
     }
 
@@ -162,9 +167,10 @@ struct ActiveOutputTrackerTapTests {
 
     @Test func tapOfAModifierKey() {
         var tracker = ActiveOutputTracker()
-        #expect(tracker.tapTransitions(leftShiftKey, modifiers: [.command]) == [
-            .modifierDown(.command), .modifierDown(.shift), .modifierUp(.shift), .modifierUp(.command),
-        ])
+        #expect(
+            tracker.tapTransitions(leftShiftKey, modifiers: [.command]) == [
+                .modifierDown(.command), .modifierDown(.shift), .modifierUp(.shift), .modifierUp(.command),
+            ])
         _ = tracker.pressKey(keyA, modifiers: [.shift])
         #expect(tracker.tapTransitions(rightShiftKey, modifiers: []) == [])
     }
@@ -207,11 +213,12 @@ struct ActiveOutputTrackerMouseTests {
         _ = tracker.pressKey(0x3B, modifiers: [])  // Control key held on its own.
         _ = tracker.pressMouseButton(.left)
         _ = tracker.pressMouseButton(.left)
-        #expect(tracker.releaseAll() == [
-            .keyUp(keyA), .keyUp(keyB),
-            .mouseUp(.left), .mouseUp(.middle),
-            .modifierUp(.command), .modifierUp(.shift), .modifierUp(.option), .modifierUp(.control),
-        ])
+        #expect(
+            tracker.releaseAll() == [
+                .keyUp(keyA), .keyUp(keyB),
+                .mouseUp(.left), .mouseUp(.middle),
+                .modifierUp(.command), .modifierUp(.shift), .modifierUp(.option), .modifierUp(.control),
+            ])
         #expect(tracker.isIdle)
         #expect(tracker == ActiveOutputTracker())
     }
@@ -228,7 +235,7 @@ struct ActiveOutputTrackerMouseTests {
         #expect(tracker.pressKey(keyA, modifiers: []) == [.keyDown(keyA)])
     }
 
-    @Test func randomizedSequencesNeverLeaveAnythingHeld() {
+    @Test func randomizedSequencesNeverLeaveAnythingHeld() throws {
         // Deterministic pseudo-random press/release interleavings: every down has exactly one up.
         var generator = SplitMix64(seed: 0x5157_5343)
         let keys: [UInt16] = [keyA, keyB, keyS, leftShiftKey, rightShiftKey, leftCommandKey]
@@ -241,14 +248,17 @@ struct ActiveOutputTrackerMouseTests {
             for _ in 0..<30 {
                 switch generator.next() % 5 {
                 case 0, 1:
-                    let hold = (keys.randomElement(using: &generator)!, modifierSets.randomElement(using: &generator)!)
+                    let hold = (
+                        try #require(keys.randomElement(using: &generator)),
+                        try #require(modifierSets.randomElement(using: &generator))
+                    )
                     pressed.append(hold)
                     transitions += tracker.pressKey(hold.0, modifiers: hold.1)
                 case 2 where !pressed.isEmpty:
                     let hold = pressed.remove(at: Int(generator.next() % UInt64(pressed.count)))
                     transitions += tracker.releaseKey(hold.0, modifiers: hold.1)
                 case 3:
-                    let button = MouseButton.allCases.randomElement(using: &generator)!
+                    let button = try #require(MouseButton.allCases.randomElement(using: &generator))
                     pressedButtons.append(button)
                     transitions += tracker.pressMouseButton(button)
                 default:

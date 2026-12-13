@@ -32,6 +32,12 @@ open .build/OpenSWSC.app
 
 # Build a release OpenSWSC.app, .dmg, .zip, and SHA-256 manifest under dist/
 ./scripts/release.sh --ad-hoc
+
+# Lint: import boundaries, script syntax, Info.plist, swift format, and SwiftLint (brew install swiftlint)
+./scripts/lint.sh
+
+# Apply the repository formatting (configuration: .swift-format)
+swift format format --in-place --configuration .swift-format --recursive Sources Tests
 ```
 
 For persistent TCC permissions during local development, universal (`arm64` + `x86_64`) builds, Developer ID signing, and Apple notarization, see [`docs/release-and-signing.md`](docs/release-and-signing.md). For installation and feature walkthroughs, see [`docs/user-guide.md`](docs/user-guide.md).

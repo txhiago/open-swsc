@@ -299,8 +299,9 @@ public final class MacroRunner {
             }
             return outcome
         case let .keyUp(keyCode, modifiers):
-            guard let index = run.heldKeys.firstIndex(where: { $0.matches(keyCode, modifiers) })
-                ?? run.heldKeys.firstIndex(where: { $0.keyCode == keyCode })
+            guard
+                let index = run.heldKeys.firstIndex(where: { $0.matches(keyCode, modifiers) })
+                    ?? run.heldKeys.firstIndex(where: { $0.keyCode == keyCode })
             else { return .noChange }
             let held = run.heldKeys.remove(at: index)
             return synthesizer.keyUp(held.keyCode, modifiers: held.modifiers)

@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 /// Frames captured verbatim with `swsc-probe` from a real Strategic Commander
@@ -41,7 +42,8 @@ struct CapturedInputReportTests {
         AxisFrame(name: "X right", bytes: [0x01, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x30], x: 511, y: 0, rz: 0),
         AxisFrame(name: "Y forward", bytes: [0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x30], x: 0, y: -512, rz: 0),
         AxisFrame(name: "Y back", bytes: [0x01, 0x00, 0xFC, 0x07, 0x00, 0x00, 0x30], x: 0, y: 511, rz: 0),
-        AxisFrame(name: "Rz counter-clockwise", bytes: [0x01, 0x00, 0x00, 0x00, 0x20, 0x00, 0x30], x: 0, y: 0, rz: -512),
+        AxisFrame(
+            name: "Rz counter-clockwise", bytes: [0x01, 0x00, 0x00, 0x00, 0x20, 0x00, 0x30], x: 0, y: 0, rz: -512),
         AxisFrame(name: "Rz clockwise", bytes: [0x01, 0x00, 0x00, 0xF0, 0x1F, 0x00, 0x30], x: 0, y: 0, rz: 511),
     ]
 
@@ -104,7 +106,8 @@ struct CapturedInputReportTests {
         #expect(report.buttonMask == 0)
         #expect(report.physicalProfilePosition == 1)
         // The synthetic fixture encoder must reproduce the real frame byte for byte.
-        #expect(InputReportFixture.bytes(x: Int(frame.x), y: Int(frame.y), rz: Int(frame.rz), profile: 3) == frame.bytes)
+        #expect(
+            InputReportFixture.bytes(x: Int(frame.x), y: Int(frame.y), rz: Int(frame.rz), profile: 3) == frame.bytes)
     }
 
     @Test(arguments: buttonFrames)
@@ -149,7 +152,9 @@ struct CapturedFeatureReportTests {
         #expect(report.slotValuesDescription == "slot values (0-5 buttons 1-6, 6 REC): 0 0 0 0 0 0 0")
     }
 
-    @Test(arguments: [(UInt8(1), CapturedFrames.ledSlot0On), (UInt8(2), CapturedFrames.ledSlot0FastBlink)] as [(UInt8, [UInt8])])
+    @Test(
+        arguments: [(UInt8(1), CapturedFrames.ledSlot0On), (UInt8(2), CapturedFrames.ledSlot0FastBlink)]
+            as [(UInt8, [UInt8])])
     func acceptedButton1Values(_ value: UInt8, _ bytes: [UInt8]) throws {
         let encoded = try LEDStateReport().settingValue(value, at: 0)
         #expect(encoded.bytes == bytes)

@@ -1,8 +1,8 @@
 // The edited layer: profile switch position (or following the physical switch) and the Shift layer,
 // including the optional multi-Shift combinations of ADR-0003.
 
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 struct LayerSelectorSections: View {
     @Bindable var model: AppModel
@@ -21,13 +21,16 @@ struct LayerSelectorSections: View {
         let inheritedCount = ProfileEdits.inheritedButtonCount(in: layer, profile: profile)
 
         Section {
-            Picker("Profile switch", selection: Binding(
-                get: { model.editingSwitchPosition },
-                set: { position in
-                    model.followHardwareSwitch = false
-                    model.editingSwitchPosition = position
-                }
-            )) {
+            Picker(
+                "Profile switch",
+                selection: Binding(
+                    get: { model.editingSwitchPosition },
+                    set: { position in
+                        model.followHardwareSwitch = false
+                        model.editingSwitchPosition = position
+                    }
+                )
+            ) {
                 ForEach(ProfileSwitchPosition.allCases, id: \.self) { position in
                     Text("\(position.rawValue)").tag(position)
                 }
@@ -39,10 +42,13 @@ struct LayerSelectorSections: View {
 
             shiftPicker(showsAdvanced: showsAdvanced)
 
-            Toggle("Advanced multi-shift combinations", isOn: Binding(
-                get: { showsAdvanced },
-                set: setShowsAdvanced
-            ))
+            Toggle(
+                "Advanced multi-shift combinations",
+                isOn: Binding(
+                    get: { showsAdvanced },
+                    set: setShowsAdvanced
+                )
+            )
             .help("Also edit layers for several Shift buttons held together (Shift 1+2, 1+3, 2+3, 1+2+3).")
 
             LabeledContent("Layer") {
@@ -52,7 +58,8 @@ struct LayerSelectorSections: View {
             }
             if inheritedCount > 0 {
                 EditorNote(
-                    text: "\(inheritedCount) button\(inheritedCount == 1 ? "" : "s") in this layer use\(inheritedCount == 1 ? "s" : "") the Base-layer binding.",
+                    text:
+                        "\(inheritedCount) button\(inheritedCount == 1 ? "" : "s") in this layer use\(inheritedCount == 1 ? "s" : "") the Base-layer binding.",
                     systemImage: "arrow.turn.down.right",
                     tint: .accentColor
                 )

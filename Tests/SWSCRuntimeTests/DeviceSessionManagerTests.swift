@@ -35,9 +35,12 @@ private struct SessionFixture {
     let manager: DeviceSessionManager
     let recorder = SessionRecorder()
 
+    // Static fixtures cannot throw; these literals are valid by construction.
+    // swiftlint:disable force_try
     nonisolated static let blink = try! BlinkTimingReport(onTime: 20, offTime: 30)
     nonisolated static let ledOn = try! LEDStateReport(slotValues: [1, 0, 2, 0, 0, 0, 1])
     nonisolated static let ledOther = try! LEDStateReport(slotValues: [0, 1, 0, 0, 0, 0, 0])
+    // swiftlint:enable force_try
 
     init(
         devices: [HIDDeviceCandidate] = [],
@@ -58,8 +61,11 @@ private struct SessionFixture {
 
 private let deviceA = FakeHIDTransport.candidate(1)
 private let deviceB = FakeHIDTransport.candidate(2)
+// Global fixtures cannot throw; these captured frames are valid by construction.
+// swiftlint:disable force_try
 private let restReport = try! InputReport(bytes: HIDFakeFrames.restInput)
 private let button1Report = try! InputReport(bytes: HIDFakeFrames.button1Input)
+// swiftlint:enable force_try
 
 private let expectedConnectCalls: [FakeHIDConnection.Call] = [
     .onRemoval,
@@ -218,10 +224,11 @@ struct DeviceSessionInputTests {
 
         #expect(fixture.recorder.inputReports == [button1Report, restReport])
         #expect(fixture.manager.droppedInputEventCount == 2)
-        #expect(fixture.recorder.warnings == [
-            .inputReportDropped(.transportError(.aborted)),
-            .inputReportDropped(.undecodable(.invalidLength(expected: 7, actual: 3))),
-        ])
+        #expect(
+            fixture.recorder.warnings == [
+                .inputReportDropped(.transportError(.aborted)),
+                .inputReportDropped(.undecodable(.invalidLength(expected: 7, actual: 3))),
+            ])
     }
 
     @Test("input from a closed connection is never forwarded")
@@ -284,17 +291,19 @@ struct DeviceSessionHotPlugTests {
 
         #expect(fixture.transport.connections.count == 2)
         #expect(fixture.manager.state == .connected(replugged.info))
-        #expect(connection.calls == [
-            .onRemoval,
-            .startInputReports,
-            .getReport(kind: .input, reportID: 1, length: 7),
-            .setReport(SessionFixture.blink.bytes, kind: .feature),
-            .setReport(SessionFixture.ledOther.bytes, kind: .feature),
-        ])
+        #expect(
+            connection.calls == [
+                .onRemoval,
+                .startInputReports,
+                .getReport(kind: .input, reportID: 1, length: 7),
+                .setReport(SessionFixture.blink.bytes, kind: .feature),
+                .setReport(SessionFixture.ledOther.bytes, kind: .feature),
+            ])
         #expect(fixture.recorder.initialReports.count == 2)
-        #expect(fixture.recorder.states == [
-            .waitingForDevice, .connected(deviceA.info), .waitingForDevice, .connected(replugged.info),
-        ])
+        #expect(
+            fixture.recorder.states == [
+                .waitingForDevice, .connected(deviceA.info), .waitingForDevice, .connected(replugged.info),
+            ])
     }
 
     @Test("after unplug, another matching device that is already attached is opened")
@@ -379,9 +388,10 @@ struct DeviceSessionModeSleepStopTests {
         #expect(fixture.manager.openMode == .seize)
         #expect(shared.closeCount == 1)
         #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .reopening)])
-        #expect(fixture.transport.openCalls == [
-            .init(token: deviceA.token, mode: .shared), .init(token: deviceA.token, mode: .seize),
-        ])
+        #expect(
+            fixture.transport.openCalls == [
+                .init(token: deviceA.token, mode: .shared), .init(token: deviceA.token, mode: .seize),
+            ])
         #expect(seized.mode == .seize)
         #expect(seized.calls == expectedConnectCalls)
         #expect(fixture.manager.state == .connected(deviceA.info))
@@ -416,9 +426,10 @@ struct DeviceSessionModeSleepStopTests {
         #expect(!fixture.manager.isSuspended)
         #expect(connection.getReportCount == 2)
         #expect(fixture.recorder.initialReports.count == 2)
-        #expect(Array(connection.setReports.dropFirst(writesWhileAsleep)) == [
-            SessionFixture.blink.bytes, SessionFixture.ledOther.bytes,
-        ])
+        #expect(
+            Array(connection.setReports.dropFirst(writesWhileAsleep)) == [
+                SessionFixture.blink.bytes, SessionFixture.ledOther.bytes,
+            ])
         #expect(fixture.manager.lastWrittenLEDState == SessionFixture.ledOther)
     }
 
@@ -448,9 +459,10 @@ struct DeviceSessionModeSleepStopTests {
         #expect(fixture.transport.lastConnection?.setReports.isEmpty == true)
 
         fixture.manager.handleWake()
-        #expect(fixture.transport.lastConnection?.setReports == [
-            SessionFixture.blink.bytes, SessionFixture.ledOn.bytes,
-        ])
+        #expect(
+            fixture.transport.lastConnection?.setReports == [
+                SessionFixture.blink.bytes, SessionFixture.ledOn.bytes,
+            ])
     }
 
     @Test("stop writes allOff, closes, stops monitoring, and is idempotent")
@@ -463,9 +475,10 @@ struct DeviceSessionModeSleepStopTests {
         fixture.manager.stop(turnOffLEDs: true)
 
         #expect(connection.ledWrites.last == LEDStateReport.allOff.bytes)
-        #expect(connection.calls.suffix(3) == [
-            .setReport(LEDStateReport.allOff.bytes, kind: .feature), .stopInputReports, .close,
-        ])
+        #expect(
+            connection.calls.suffix(3) == [
+                .setReport(LEDStateReport.allOff.bytes, kind: .feature), .stopInputReports, .close,
+            ])
         #expect(connection.closeCount == 1)
         #expect(fixture.manager.state == .stopped)
         #expect(fixture.transport.stopMonitoringCount == 1)
@@ -570,14 +583,15 @@ struct DeviceSessionReentrancyTests {
         #expect(fixture.recorder.states == [.waitingForDevice, .connected(deviceA.info), .stopped])
         #expect(fixture.manager.connectedDevice == nil)
         let connection = try #require(fixture.transport.lastConnection)
-        #expect(connection.calls == [
-            .onRemoval,
-            .startInputReports,
-            .getReport(kind: .input, reportID: 1, length: 7),
-            .setReport(LEDStateReport.allOff.bytes, kind: .feature),
-            .stopInputReports,
-            .close,
-        ])
+        #expect(
+            connection.calls == [
+                .onRemoval,
+                .startInputReports,
+                .getReport(kind: .input, reportID: 1, length: 7),
+                .setReport(LEDStateReport.allOff.bytes, kind: .feature),
+                .stopInputReports,
+                .close,
+            ])
         #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .stopped)])
     }
 
@@ -590,12 +604,14 @@ struct DeviceSessionReentrancyTests {
 
         #expect(fixture.manager.state == .connected(deviceA.info))
         #expect(fixture.manager.openMode == .seize)
-        #expect(fixture.transport.openCalls == [
-            .init(token: deviceA.token, mode: .shared), .init(token: deviceA.token, mode: .seize),
-        ])
-        #expect(fixture.recorder.states == [
-            .waitingForDevice, .connected(deviceA.info), .waitingForDevice, .connected(deviceA.info),
-        ])
+        #expect(
+            fixture.transport.openCalls == [
+                .init(token: deviceA.token, mode: .shared), .init(token: deviceA.token, mode: .seize),
+            ])
+        #expect(
+            fixture.recorder.states == [
+                .waitingForDevice, .connected(deviceA.info), .waitingForDevice, .connected(deviceA.info),
+            ])
         #expect(fixture.recorder.disconnections == [.init(info: deviceA.info, reason: .reopening)])
         try #require(fixture.transport.connections.count == 2)
         let first = fixture.transport.connections[0]

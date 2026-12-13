@@ -215,7 +215,8 @@ public struct LEDSettings: Codable, Hashable, Sendable {
 
     /// Validates Section 4 invariant 4.
     public func validate(at path: ValidationPath = ValidationPath()) throws(ProfileStoreError) {
-        try Validate.range(blinkOnMilliseconds, ProfileSchema.blinkMillisecondsRange, path.appending("blinkOnMilliseconds"))
+        try Validate.range(
+            blinkOnMilliseconds, ProfileSchema.blinkMillisecondsRange, path.appending("blinkOnMilliseconds"))
         try Validate.range(
             blinkOffMilliseconds, ProfileSchema.blinkMillisecondsRange, path.appending("blinkOffMilliseconds")
         )
@@ -356,9 +357,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         globalTuning = try container.decode(HardwareTuning.self, forKey: .globalTuning)
         ledSettings = try container.decode(LEDSettings.self, forKey: .ledSettings)
         // Backwards compatible with MVP v1.0 `settings.json` files that predate Stage 6.
-        macroRecordingSettings = try container.decodeIfPresent(
-            MacroRecordingSettings.self, forKey: .macroRecordingSettings
-        ) ?? .default
+        macroRecordingSettings =
+            try container.decodeIfPresent(
+                MacroRecordingSettings.self, forKey: .macroRecordingSettings
+            ) ?? .default
         try validate(at: decoder.validationPath)
     }
 

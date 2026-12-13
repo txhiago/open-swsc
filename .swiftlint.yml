@@ -1,0 +1,102 @@
+# SwiftLint configuration for open-swsc.
+#
+# Division of labor:
+# - `swift format` (`.swift-format`) owns all layout: indentation, line length, wrapping, braces, blank lines,
+#   trailing commas, import order, and identifier casing.
+# - SwiftLint owns static quality and safety checks. Pure formatting rules that overlap with (or fight)
+#   `swift format` output are disabled below.
+#
+# Run through `scripts/lint.sh` (strict: every warning fails). SwiftLint ignores nested configuration files
+# when `--config` is passed, so this single file applies to both `Sources/` and `Tests/`.
+
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build
+  - dist
+
+disabled_rules:
+  # Owned by `swift format` (lineLength 120; long string literals cannot be wrapped).
+  - line_length
+  # Owned by `swift format` (`multiElementCollectionTrailingCommas`); the two tools disagree on single-line literals.
+  - trailing_comma
+  # `swift format` places `{` on its own line after multi-line conditions and signatures.
+  - opening_brace
+  # `swift format` wraps arguments with a fixed continuation indent instead of aligning them.
+  - vertical_parameter_alignment
+  # Owned by `swift format` (`maximumBlankLines`).
+  - vertical_whitespace
+  # Casing is owned by `swift format` (`AlwaysUseLowerCamelCase`); short domain names such as `x`, `y`, and `rz`
+  # (puck axes) are intentional.
+  - identifier_name
+
+opt_in_rules:
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - contains_over_range_nil_comparison
+  - convenience_type
+  - discarded_notification_center_observer
+  - empty_count
+  - empty_string
+  - fatal_error_message
+  - first_where
+  - flatmap_over_map_reduce
+  - force_unwrapping
+  - identical_operands
+  - implicitly_unwrapped_optional
+  - joined_default_parameter
+  - last_where
+  - legacy_multiple
+  - lower_acl_than_parent
+  - overridden_super_call
+  - prefer_self_type_over_type_of_self
+  - prefer_zero_over_explicit_init
+  - private_swiftui_state
+  - reduce_into
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - shorthand_optional_binding
+  - sorted_first_last
+  - static_operator
+  - toggle_bool
+  - unavailable_function
+  - unneeded_parentheses_in_closure_argument
+  - unused_optional_binding
+  - weak_delegate
+  - yoda_condition
+
+# Thresholds are sized for the current codebase (central coordinators, data-heavy built-in profiles,
+# SwiftUI forms, and table-driven test suites) while still flagging runaway growth.
+file_length:
+  warning: 1000
+  error: 2000
+  ignore_comment_only_lines: true
+
+type_body_length:
+  warning: 450
+  error: 600
+
+function_body_length:
+  warning: 100
+  error: 150
+
+cyclomatic_complexity:
+  warning: 15
+  error: 25
+  ignores_case_statements: true
+
+large_tuple:
+  warning: 3
+  error: 4
+
+type_name:
+  min_length: 3
+  max_length:
+    warning: 50
+    error: 60
+
+nesting:
+  type_level: 2

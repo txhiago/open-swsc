@@ -8,8 +8,8 @@
 // recording is cancelled with the Cancel button instead.
 
 import AppKit
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 /// Wraps the opaque AppKit event monitor token so nonisolated `deinit` can clean it up on Swift 6.0+.
 private final class EventMonitorToken: @unchecked Sendable {
@@ -130,7 +130,8 @@ struct ShortcutRecorderView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(title)
-            .accessibilityValue(session.isRecording ? "Recording, press a key" : combo.map(EditorFormatting.text(for:)) ?? "None")
+            .accessibilityValue(
+                session.isRecording ? "Recording, press a key" : combo.map(EditorFormatting.text(for:)) ?? "None")
 
             if let combo {
                 ModifierChips(modifiers: combo.modifiers) { modifiers in
@@ -144,8 +145,9 @@ struct ShortcutRecorderView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
             if session.isRecording,
-               let window = notification.object as? NSWindow,
-               session.window == nil || window === session.window {
+                let window = notification.object as? NSWindow,
+                session.window == nil || window === session.window
+            {
                 session.stop()
             }
         }
@@ -161,14 +163,16 @@ struct ModifierChips: View {
         HStack(spacing: 4) {
             ForEach(EditorFormatting.modifierDisplayOrder, id: \.self) { modifier in
                 let isOn = modifiers.contains(modifier)
-                Toggle(isOn: Binding(
-                    get: { isOn },
-                    set: { on in
-                        var updated = modifiers.filter { $0 != modifier }
-                        if on { updated.append(modifier) }
-                        onChange(updated)
-                    }
-                )) {
+                Toggle(
+                    isOn: Binding(
+                        get: { isOn },
+                        set: { on in
+                            var updated = modifiers.filter { $0 != modifier }
+                            if on { updated.append(modifier) }
+                            onChange(updated)
+                        }
+                    )
+                ) {
                     Text(EditorFormatting.symbol(of: modifier))
                         .frame(minWidth: 18)
                 }

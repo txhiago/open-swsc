@@ -5,8 +5,8 @@
 // rather than its array offset, so reordering or deleting a step never reuses another row's focus/recorder
 // state and a disappearing deleted row never resurrects itself on `.onDisappear`.
 
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 /// Form sections that edit one macro through a fresh-reading binding.
 struct MacroEditorSections: View {
@@ -35,15 +35,21 @@ struct MacroEditorSections: View {
                 update { $0.name = text.trimmingCharacters(in: .whitespacesAndNewlines) }
                 return true
             }
-            Picker("Playback", selection: Binding(get: { value.playbackMode }, set: { mode in update { $0.playbackMode = mode } })) {
+            Picker(
+                "Playback",
+                selection: Binding(get: { value.playbackMode }, set: { mode in update { $0.playbackMode = mode } })
+            ) {
                 ForEach(MacroPlaybackMode.allCases, id: \.self) { mode in
                     Text(Self.title(of: mode)).tag(mode)
                 }
             }
-            Picker("If triggered while running", selection: Binding(
-                get: { value.overlapPolicy },
-                set: { policy in update { $0.overlapPolicy = policy } }
-            )) {
+            Picker(
+                "If triggered while running",
+                selection: Binding(
+                    get: { value.overlapPolicy },
+                    set: { policy in update { $0.overlapPolicy = policy } }
+                )
+            ) {
                 ForEach(MacroOverlapPolicy.allCases, id: \.self) { policy in
                     Text(Self.title(of: policy)).tag(policy)
                 }
@@ -75,9 +81,11 @@ struct MacroEditorSections: View {
         } header: {
             Text("Steps (\(value.steps.count))")
         } footer: {
-            Text("Delays accept \(ProfileSchema.macroDelayMillisecondsRange.lowerBound)…\(ProfileSchema.macroDelayMillisecondsRange.upperBound) ms. Press and Release steps should come in pairs.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                "Delays accept \(ProfileSchema.macroDelayMillisecondsRange.lowerBound)…\(ProfileSchema.macroDelayMillisecondsRange.upperBound) ms. Press and Release steps should come in pairs."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
         .onChange(of: value.steps.count) { _, newCount in
             syncStepIDs(to: newCount)
@@ -99,7 +107,7 @@ struct MacroEditorSections: View {
 
     private func updateStep(id: UUID, to newStep: MacroStep) {
         guard let index = stepIDs.firstIndex(of: id),
-              macro.wrappedValue.steps.indices.contains(index)
+            macro.wrappedValue.steps.indices.contains(index)
         else { return }
         update { $0.steps[index] = newStep }
     }
@@ -108,8 +116,8 @@ struct MacroEditorSections: View {
         guard let index = stepIDs.firstIndex(of: id) else { return }
         let target = index + offset
         guard stepIDs.indices.contains(target),
-              macro.wrappedValue.steps.indices.contains(index),
-              macro.wrappedValue.steps.indices.contains(target)
+            macro.wrappedValue.steps.indices.contains(index),
+            macro.wrappedValue.steps.indices.contains(target)
         else { return }
         stepIDs.swapAt(index, target)
         update { $0.steps.swapAt(index, target) }
@@ -117,7 +125,7 @@ struct MacroEditorSections: View {
 
     private func duplicateStep(id: UUID) {
         guard let index = stepIDs.firstIndex(of: id),
-              macro.wrappedValue.steps.indices.contains(index)
+            macro.wrappedValue.steps.indices.contains(index)
         else { return }
         let copyStep = macro.wrappedValue.steps[index]
         stepIDs.insert(UUID(), at: index + 1)
@@ -126,7 +134,7 @@ struct MacroEditorSections: View {
 
     private func deleteStep(id: UUID) {
         guard let index = stepIDs.firstIndex(of: id),
-              macro.wrappedValue.steps.indices.contains(index)
+            macro.wrappedValue.steps.indices.contains(index)
         else { return }
         // Remove the stable ID first so any `.onDisappear` commit from the departing row is dropped.
         stepIDs.remove(at: index)
@@ -218,14 +226,22 @@ private struct MacroStepRow: View {
                 Text(MacroStepKind(step).title)
                     .font(.headline)
                 Spacer(minLength: 4)
-                Button { move(-1) } label: { Image(systemName: "chevron.up") }
-                    .disabled(index == 0)
-                    .help("Move Up")
-                    .accessibilityLabel("Move step \(index + 1) up")
-                Button { move(1) } label: { Image(systemName: "chevron.down") }
-                    .disabled(index == count - 1)
-                    .help("Move Down")
-                    .accessibilityLabel("Move step \(index + 1) down")
+                Button {
+                    move(-1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .disabled(index == 0)
+                .help("Move Up")
+                .accessibilityLabel("Move step \(index + 1) up")
+                Button {
+                    move(1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .disabled(index == count - 1)
+                .help("Move Down")
+                .accessibilityLabel("Move step \(index + 1) down")
                 Menu {
                     Button("Duplicate", action: duplicate)
                     Divider()
@@ -260,18 +276,24 @@ private struct MacroStepRow: View {
                 onChange(.keyUp(keyCode: $0.keyCode, modifiers: $0.modifiers))
             }
         case let .mouseClick(button, clickCount):
-            Picker("Mouse button", selection: Binding(
-                get: { button },
-                set: { onChange(.mouseClick(button: $0, clickCount: clickCount)) }
-            )) {
+            Picker(
+                "Mouse button",
+                selection: Binding(
+                    get: { button },
+                    set: { onChange(.mouseClick(button: $0, clickCount: clickCount)) }
+                )
+            ) {
                 ForEach(MouseButton.allCases, id: \.self) { value in
                     Text(EditorFormatting.name(of: value)).tag(value)
                 }
             }
-            Picker("Clicks", selection: Binding(
-                get: { clickCount },
-                set: { onChange(.mouseClick(button: button, clickCount: $0)) }
-            )) {
+            Picker(
+                "Clicks",
+                selection: Binding(
+                    get: { clickCount },
+                    set: { onChange(.mouseClick(button: button, clickCount: $0)) }
+                )
+            ) {
                 ForEach(Array(ProfileSchema.clickCountRange), id: \.self) { value in
                     Text(EditorFormatting.clickName(value)).tag(value)
                 }

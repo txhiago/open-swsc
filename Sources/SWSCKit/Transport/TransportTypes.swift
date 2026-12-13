@@ -252,7 +252,8 @@ extension HIDTransportError: CustomStringConvertible {
         var text: String
         switch self {
         case let .deviceNotFound(vendorID, productID):
-            text = "No Strategic Commander found (USB \(HexFormatting.prefixed(UInt64(vendorID), minimumDigits: 4)):"
+            text =
+                "No Strategic Commander found (USB \(HexFormatting.prefixed(UInt64(vendorID), minimumDigits: 4)):"
                 + "\(HexFormatting.prefixed(UInt64(productID), minimumDigits: 4))). Check that it is plugged in."
         case let .openFailed(mode, code):
             text = "Failed to open the device in \(mode.rawValue) mode (\(mode.ioKitOptionName)): \(code)."

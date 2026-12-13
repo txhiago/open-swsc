@@ -1,15 +1,15 @@
 // The binding inspector for the control selected in the visualizer (or in the picker here): a button's
 // label and action, or the puck's X/Y or twist axis mode, in the edited layer.
 
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 struct BindingInspectorSections: View {
     let profile: Binding<Profile>
     let layer: LayerKey
     let control: Binding<EditableControl>
     var settings: AppSettings = .default
-    var onUpdateSettings: ((AppSettings) -> Void)? = nil
+    var onUpdateSettings: ((AppSettings) -> Void)?
 
     var body: some View {
         Section {
@@ -58,33 +58,40 @@ private struct RecButtonSettingsSection: View {
 
     var body: some View {
         Section {
-            Picker("REC Button Mode", selection: Binding(
-                get: { settings.recButtonMode },
-                set: { mode in
-                    guard mode != settings.recButtonMode else { return }
-                    var updated = settings
-                    updated.recButtonMode = mode
-                    onUpdateSettings(updated)
-                }
-            )) {
+            Picker(
+                "REC Button Mode",
+                selection: Binding(
+                    get: { settings.recButtonMode },
+                    set: { mode in
+                        guard mode != settings.recButtonMode else { return }
+                        var updated = settings
+                        updated.recButtonMode = mode
+                        onUpdateSettings(updated)
+                    }
+                )
+            ) {
                 Text("On-the-Fly Macro Recorder").tag(RecButtonMode.macroRecorder)
                 Text("Regular Programmable Button").tag(RecButtonMode.regularButton)
             }
 
             if settings.recButtonMode == .macroRecorder {
                 EditorNote(
-                    text: "Press physical REC (red LED blinks), press Button 1–6 (hold Shift for a shifted layer), type keys on your keyboard, then press REC again to save.",
+                    text:
+                        "Press physical REC (red LED blinks), press Button 1–6 (hold Shift for a shifted layer), type keys on your keyboard, then press REC again to save.",
                     systemImage: "record.circle",
                     tint: .red
                 )
 
-                Picker("Recorded Delays", selection: Binding(
-                    get: { recording.delayMode },
-                    set: { mode in
-                        guard mode != recording.delayMode else { return }
-                        updateRecording { $0.delayMode = mode }
-                    }
-                )) {
+                Picker(
+                    "Recorded Delays",
+                    selection: Binding(
+                        get: { recording.delayMode },
+                        set: { mode in
+                            guard mode != recording.delayMode else { return }
+                            updateRecording { $0.delayMode = mode }
+                        }
+                    )
+                ) {
                     Text("Real-Time Delays").tag(MacroRecordingDelayMode.realTime)
                     Text("Fixed Delay").tag(MacroRecordingDelayMode.fixed)
                 }
@@ -107,19 +114,24 @@ private struct RecButtonSettingsSection: View {
                         step: 10
                     ) {
                         LabeledContent("Fixed Delay") {
-                            Text(recording.fixedDelayMilliseconds == 0 ? "None (0 ms)" : "\(recording.fixedDelayMilliseconds) ms")
-                                .monospacedDigit()
+                            Text(
+                                recording.fixedDelayMilliseconds == 0
+                                    ? "None (0 ms)" : "\(recording.fixedDelayMilliseconds) ms"
+                            )
+                            .monospacedDigit()
                         }
                     }
                 }
 
-                Toggle("Cancel recording with Escape", isOn: Binding(
-                    get: { recording.cancelOnEscape },
-                    set: { enabled in
-                        guard enabled != recording.cancelOnEscape else { return }
-                        updateRecording { $0.cancelOnEscape = enabled }
-                    }
-                ))
+                Toggle(
+                    "Cancel recording with Escape",
+                    isOn: Binding(
+                        get: { recording.cancelOnEscape },
+                        set: { enabled in
+                            guard enabled != recording.cancelOnEscape else { return }
+                            updateRecording { $0.cancelOnEscape = enabled }
+                        }
+                    ))
 
                 Stepper(
                     value: Binding(
@@ -143,16 +155,19 @@ private struct RecButtonSettingsSection: View {
                 }
             } else {
                 EditorNote(
-                    text: "REC acts as a normal programmable button in every profile. Switch back to Macro Recorder anytime to record macros from hardware.",
+                    text:
+                        "REC acts as a normal programmable button in every profile. Switch back to Macro Recorder anytime to record macros from hardware.",
                     systemImage: "button.horizontal"
                 )
             }
         } header: {
             Text("REC Button (Global)")
         } footer: {
-            Text("Applies across all profiles. On-the-fly recording requires Input Monitoring and Accessibility permissions.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                "Applies across all profiles. On-the-fly recording requires Input Monitoring and Accessibility permissions."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -183,7 +198,8 @@ private struct ButtonBindingSections: View {
         Section {
             if isRecRecorderActive {
                 EditorNote(
-                    text: "REC is currently set to On-the-Fly Macro Recorder, so this regular button binding is inactive until you switch REC Button Mode to Regular Programmable Button.",
+                    text:
+                        "REC is currently set to On-the-Fly Macro Recorder, so this regular button binding is inactive until you switch REC Button Mode to Regular Programmable Button.",
                     systemImage: "info.circle"
                 )
             }
@@ -208,8 +224,11 @@ private struct ButtonBindingSections: View {
                         labelResetToken &+= 1
                         store { _ in nil }
                     }
-                    .help(layer.shiftMask == .base ? "Remove this button's binding."
-                        : "Remove this layer's binding, so the button uses the Base layer again (if fallback is on).")
+                    .help(
+                        layer.shiftMask == .base
+                            ? "Remove this button's binding."
+                            : "Remove this layer's binding, so the button uses the Base layer again (if fallback is on)."
+                    )
                 }
             }
         } header: {
@@ -237,7 +256,9 @@ private struct ButtonBindingSections: View {
     private func macroBinding(fallback: MacroDefinition) -> Binding<MacroDefinition> {
         Binding(
             get: {
-                if case let .macro(current) = ProfileEdits.ownBinding(of: button, in: layer, profile: profile.wrappedValue)?.action {
+                if case let .macro(current) = ProfileEdits.ownBinding(
+                    of: button, in: layer, profile: profile.wrappedValue)?.action
+                {
                     return current
                 }
                 return fallback
@@ -256,7 +277,8 @@ private struct ButtonBindingSections: View {
         let value = profile.wrappedValue
         if let inherited = ProfileEdits.inheritedAction(of: button, in: layer, profile: value) {
             EditorNote(
-                text: "Inherits from Base: \(EditorFormatting.text(for: inherited)). Bind an action here to override it, or choose Disabled to block it.",
+                text:
+                    "Inherits from Base: \(EditorFormatting.text(for: inherited)). Bind an action here to override it, or choose Disabled to block it.",
                 systemImage: "arrow.turn.down.right",
                 tint: .accentColor
             )
@@ -298,21 +320,25 @@ private struct AxisBindingSections: View {
         let hasOverride = ProfileEdits.hasAxesOverride(in: layer, profile: value)
 
         Section {
-            Picker("Applies to", selection: Binding(
-                get: { hasOverride },
-                set: { enabled in
-                    let current = profile.wrappedValue
-                    let updated = ProfileEdits.settingAxesOverride(enabled, in: layer, of: current)
-                    if updated != current { profile.wrappedValue = updated }
-                }
-            )) {
+            Picker(
+                "Applies to",
+                selection: Binding(
+                    get: { hasOverride },
+                    set: { enabled in
+                        let current = profile.wrappedValue
+                        let updated = ProfileEdits.settingAxesOverride(enabled, in: layer, of: current)
+                        if updated != current { profile.wrappedValue = updated }
+                    }
+                )
+            ) {
                 Text("Use profile default axes").tag(false)
                 Text("Override axes for this layer").tag(true)
             }
             .pickerStyle(.radioGroup)
             if !hasOverride, ProfileEdits.inheritsBaseAxesOverride(in: layer, profile: value) {
                 EditorNote(
-                    text: "This layer currently uses the Base layer's axis override, so changes to the profile default do not affect it. Override this layer to change it here.",
+                    text:
+                        "This layer currently uses the Base layer's axis override, so changes to the profile default do not affect it. Override this layer to change it here.",
                     systemImage: "arrow.turn.down.right",
                     tint: .accentColor
                 )
@@ -418,50 +444,66 @@ private struct PuckXYEditor: View {
                     guard case let .continuousScroll(s, x, y, _) = binding.wrappedValue else { return }
                     binding.wrappedValue = .continuousScroll(speed: s, invertX: x, invertY: y, curve: newCurve)
                 }
-                Toggle("Invert X", isOn: Binding(
-                    get: { invertX },
-                    set: { newX in
-                        guard case let .continuousScroll(s, _, y, c) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousScroll(speed: s, invertX: newX, invertY: y, curve: c)
-                    }
-                ))
-                Toggle("Invert Y", isOn: Binding(
-                    get: { invertY },
-                    set: { newY in
-                        guard case let .continuousScroll(s, x, _, c) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousScroll(speed: s, invertX: x, invertY: newY, curve: c)
-                    }
-                ))
+                Toggle(
+                    "Invert X",
+                    isOn: Binding(
+                        get: { invertX },
+                        set: { newX in
+                            guard case let .continuousScroll(s, _, y, c) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousScroll(speed: s, invertX: newX, invertY: y, curve: c)
+                        }
+                    ))
+                Toggle(
+                    "Invert Y",
+                    isOn: Binding(
+                        get: { invertY },
+                        set: { newY in
+                            guard case let .continuousScroll(s, x, _, c) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousScroll(speed: s, invertX: x, invertY: newY, curve: c)
+                        }
+                    ))
             case let .continuousMouse(speed, invertX, invertY, curve, hold):
                 SpeedEditor(value: speed) { newSpeed in
                     guard case let .continuousMouse(_, x, y, c, h) = binding.wrappedValue else { return }
-                    binding.wrappedValue = .continuousMouse(speed: newSpeed, invertX: x, invertY: y, curve: c, holdMouseButton: h)
+                    binding.wrappedValue = .continuousMouse(
+                        speed: newSpeed, invertX: x, invertY: y, curve: c, holdMouseButton: h)
                 }
                 CurvePicker(curve: curve) { newCurve in
                     guard case let .continuousMouse(s, x, y, _, h) = binding.wrappedValue else { return }
-                    binding.wrappedValue = .continuousMouse(speed: s, invertX: x, invertY: y, curve: newCurve, holdMouseButton: h)
+                    binding.wrappedValue = .continuousMouse(
+                        speed: s, invertX: x, invertY: y, curve: newCurve, holdMouseButton: h)
                 }
-                Toggle("Invert X", isOn: Binding(
-                    get: { invertX },
-                    set: { newX in
-                        guard case let .continuousMouse(s, _, y, c, h) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousMouse(speed: s, invertX: newX, invertY: y, curve: c, holdMouseButton: h)
-                    }
-                ))
-                Toggle("Invert Y", isOn: Binding(
-                    get: { invertY },
-                    set: { newY in
-                        guard case let .continuousMouse(s, x, _, c, h) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousMouse(speed: s, invertX: x, invertY: newY, curve: c, holdMouseButton: h)
-                    }
-                ))
-                Picker("Hold while moving", selection: Binding(
-                    get: { hold },
-                    set: { newHold in
-                        guard case let .continuousMouse(s, x, y, c, _) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousMouse(speed: s, invertX: x, invertY: y, curve: c, holdMouseButton: newHold)
-                    }
-                )) {
+                Toggle(
+                    "Invert X",
+                    isOn: Binding(
+                        get: { invertX },
+                        set: { newX in
+                            guard case let .continuousMouse(s, _, y, c, h) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousMouse(
+                                speed: s, invertX: newX, invertY: y, curve: c, holdMouseButton: h)
+                        }
+                    ))
+                Toggle(
+                    "Invert Y",
+                    isOn: Binding(
+                        get: { invertY },
+                        set: { newY in
+                            guard case let .continuousMouse(s, x, _, c, h) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousMouse(
+                                speed: s, invertX: x, invertY: newY, curve: c, holdMouseButton: h)
+                        }
+                    ))
+                Picker(
+                    "Hold while moving",
+                    selection: Binding(
+                        get: { hold },
+                        set: { newHold in
+                            guard case let .continuousMouse(s, x, y, c, _) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousMouse(
+                                speed: s, invertX: x, invertY: y, curve: c, holdMouseButton: newHold)
+                        }
+                    )
+                ) {
                     Text("Nothing").tag(MouseButton?.none)
                     ForEach(MouseButton.allCases, id: \.self) { button in
                         Text("\(EditorFormatting.name(of: button)) Button (drag)").tag(MouseButton?.some(button))
@@ -473,10 +515,23 @@ private struct PuckXYEditor: View {
         }
 
         if case .discreteDirections = value {
-            DirectionSection(title: "Left (X < 0)", action: directionBinding(\.left, set: { l, r, f, b, new in .discreteDirections(left: new, right: r, forward: f, back: b) }))
-            DirectionSection(title: "Right (X > 0)", action: directionBinding(\.right, set: { l, _, f, b, new in .discreteDirections(left: l, right: new, forward: f, back: b) }))
-            DirectionSection(title: "Forward (Y < 0)", action: directionBinding(\.forward, set: { l, r, _, b, new in .discreteDirections(left: l, right: r, forward: new, back: b) }))
-            DirectionSection(title: "Back (Y > 0)", action: directionBinding(\.back, set: { l, r, f, _, new in .discreteDirections(left: l, right: r, forward: f, back: new) }))
+            DirectionSection(
+                title: "Left (X < 0)",
+                action: directionBinding(
+                    \.left, set: { _, r, f, b, new in .discreteDirections(left: new, right: r, forward: f, back: b) }))
+            DirectionSection(
+                title: "Right (X > 0)",
+                action: directionBinding(
+                    \.right, set: { l, _, f, b, new in .discreteDirections(left: l, right: new, forward: f, back: b) }))
+            DirectionSection(
+                title: "Forward (Y < 0)",
+                action: directionBinding(
+                    \.forward, set: { l, r, _, b, new in .discreteDirections(left: l, right: r, forward: new, back: b) }
+                ))
+            DirectionSection(
+                title: "Back (Y > 0)",
+                action: directionBinding(
+                    \.back, set: { l, r, f, _, new in .discreteDirections(left: l, right: r, forward: f, back: new) }))
         }
     }
 
@@ -508,7 +563,10 @@ private struct PuckXYEditor: View {
     private func choose(_ mode: PuckXYMode) {
         let latest = binding.wrappedValue
         guard mode != PuckXYMode(latest) else { return }
-        var speed = 1.0, invertX = false, invertY = false, curve = ResponseCurve.linear
+        var speed = 1.0
+        var invertX = false
+        var invertY = false
+        var curve = ResponseCurve.linear
         switch latest {
         case let .continuousScroll(s, x, y, c), let .continuousMouse(s, x, y, c, _):
             (speed, invertX, invertY, curve) = (s, x, y, c)
@@ -517,10 +575,13 @@ private struct PuckXYEditor: View {
         }
         switch mode {
         case .disabled: binding.wrappedValue = .disabled
-        case .discreteDirections: binding.wrappedValue = .discreteDirections(left: nil, right: nil, forward: nil, back: nil)
-        case .continuousScroll: binding.wrappedValue = .continuousScroll(speed: speed, invertX: invertX, invertY: invertY, curve: curve)
+        case .discreteDirections:
+            binding.wrappedValue = .discreteDirections(left: nil, right: nil, forward: nil, back: nil)
+        case .continuousScroll:
+            binding.wrappedValue = .continuousScroll(speed: speed, invertX: invertX, invertY: invertY, curve: curve)
         case .continuousMouse:
-            binding.wrappedValue = .continuousMouse(speed: speed, invertX: invertX, invertY: invertY, curve: curve, holdMouseButton: nil)
+            binding.wrappedValue = .continuousMouse(
+                speed: speed, invertX: invertX, invertY: invertY, curve: curve, holdMouseButton: nil)
         }
     }
 }
@@ -569,13 +630,16 @@ private struct TwistEditor: View {
             case .discreteDirections:
                 EditorNote(text: "Each direction triggers its action past the engage threshold (Hardware & LEDs).")
             case let .continuousScroll(scrollAxis, speed, invert, curve):
-                Picker("Scrolls", selection: Binding(
-                    get: { scrollAxis },
-                    set: { newAxis in
-                        guard case let .continuousScroll(_, s, i, c) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousScroll(axis: newAxis, speed: s, invert: i, curve: c)
-                    }
-                )) {
+                Picker(
+                    "Scrolls",
+                    selection: Binding(
+                        get: { scrollAxis },
+                        set: { newAxis in
+                            guard case let .continuousScroll(_, s, i, c) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousScroll(axis: newAxis, speed: s, invert: i, curve: c)
+                        }
+                    )
+                ) {
                     Text("Vertically").tag(ScrollAxis.vertical)
                     Text("Horizontally").tag(ScrollAxis.horizontal)
                 }
@@ -588,13 +652,15 @@ private struct TwistEditor: View {
                     guard case let .continuousScroll(a, s, i, _) = binding.wrappedValue else { return }
                     binding.wrappedValue = .continuousScroll(axis: a, speed: s, invert: i, curve: newCurve)
                 }
-                Toggle("Invert", isOn: Binding(
-                    get: { invert },
-                    set: { newInvert in
-                        guard case let .continuousScroll(a, s, _, c) = binding.wrappedValue else { return }
-                        binding.wrappedValue = .continuousScroll(axis: a, speed: s, invert: newInvert, curve: c)
-                    }
-                ))
+                Toggle(
+                    "Invert",
+                    isOn: Binding(
+                        get: { invert },
+                        set: { newInvert in
+                            guard case let .continuousScroll(a, s, _, c) = binding.wrappedValue else { return }
+                            binding.wrappedValue = .continuousScroll(axis: a, speed: s, invert: newInvert, curve: c)
+                        }
+                    ))
             }
         } header: {
             Text("Twist Mode")
@@ -615,7 +681,8 @@ private struct TwistEditor: View {
             set: { newAction in
                 guard case let .discreteDirections(ccw, cw) = binding.wrappedValue else { return }
                 let stored: Action? = newAction == .none ? nil : newAction
-                binding.wrappedValue = isClockwise
+                binding.wrappedValue =
+                    isClockwise
                     ? .discreteDirections(counterClockwise: ccw, clockwise: stored)
                     : .discreteDirections(counterClockwise: stored, clockwise: cw)
             }
@@ -628,7 +695,8 @@ private struct TwistEditor: View {
         switch mode {
         case .disabled: binding.wrappedValue = .disabled
         case .discreteDirections: binding.wrappedValue = .discreteDirections(counterClockwise: nil, clockwise: nil)
-        case .continuousScroll: binding.wrappedValue = .continuousScroll(axis: .vertical, speed: 1, invert: false, curve: .linear)
+        case .continuousScroll:
+            binding.wrappedValue = .continuousScroll(axis: .vertical, speed: 1, invert: false, curve: .linear)
         }
     }
 }

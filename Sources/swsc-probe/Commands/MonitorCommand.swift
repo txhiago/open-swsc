@@ -34,15 +34,20 @@ enum MonitorCommand {
         let removed = session.connection.isRemoved
         session.close()
 
-        let reason = removed ? "device disconnected"
-            : outcome == .deadlineReached ? "duration elapsed"
-            : Console.isStandardOutputClosed ? "output closed" : "interrupted"
+        let reason =
+            removed
+            ? "device disconnected"
+            : outcome == .deadlineReached
+                ? "duration elapsed"
+                : Console.isStandardOutputClosed ? "output closed" : "interrupted"
         Console.out(
             "Stopped (\(reason)). Received \(printer.receivedCount) reports, printed \(printer.printedCount), "
                 + "decode errors \(printer.undecodableCount), failed callbacks \(printer.transportErrorCount)."
         )
         if printer.receivedCount == 0 {
-            Console.out("No reports received. The device usually only reports when a control changes; move the puck or press a button.")
+            Console.out(
+                "No reports received. The device usually only reports when a control changes; move the puck or press a button."
+            )
         }
         return removed ? .unavailable : .success
     }
@@ -67,8 +72,12 @@ final class MonitorPrinter {
 
     func handle(_ event: InputReportEvent) {
         let elapsed = event.receivedAt - start
-        let timestamp = "[" + Console.pad(Console.fixed(Double(elapsed.components.seconds)
-            + Double(elapsed.components.attoseconds) / 1e18, decimals: 3), 9) + "s]"
+        let timestamp =
+            "["
+            + Console.pad(
+                Console.fixed(
+                    Double(elapsed.components.seconds)
+                        + Double(elapsed.components.attoseconds) / 1e18, decimals: 3), 9) + "s]"
 
         switch filter.consider(event) {
         case let .transportError(code):

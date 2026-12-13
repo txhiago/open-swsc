@@ -1,9 +1,9 @@
 // The buttons and switches of the schematic: `Button 1...6` with amber LEDs, `REC` with its red LED, the
 // `Zoom +/-` rocker, the thumb `Shift 1/2/3` cluster, and the 3-position profile switch.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 // MARK: - Mappable buttons
 
@@ -42,7 +42,8 @@ struct MappableButtonKey: View {
         }
         .buttonStyle(.plain)
         .help("\(button.physicalButton.displayName): \(binding.accessibilityDescription)")
-        .controlAccessibility(label: button.physicalButton.displayName, value: accessibilityValue, isSelected: isSelected)
+        .controlAccessibility(
+            label: button.physicalButton.displayName, value: accessibilityValue, isSelected: isSelected)
     }
 
     private var accessibilityValue: String {
@@ -127,8 +128,10 @@ struct ZoomRockerView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 6) {
-                MappableButtonKey(button: .zoomOut, title: "−", state: state, select: { select(.button(.zoomOut)) }, minHeight: 52)
-                MappableButtonKey(button: .zoomIn, title: "+", state: state, select: { select(.button(.zoomIn)) }, minHeight: 52)
+                MappableButtonKey(
+                    button: .zoomOut, title: "−", state: state, select: { select(.button(.zoomOut)) }, minHeight: 52)
+                MappableButtonKey(
+                    button: .zoomIn, title: "+", state: state, select: { select(.button(.zoomIn)) }, minHeight: 52)
             }
         }
         .frame(minWidth: 170, maxWidth: 240)
@@ -145,7 +148,8 @@ struct RecButtonView: View {
             Text("Record")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            MappableButtonKey(button: .rec, title: "REC", state: state, select: { select(.button(.rec)) }, minHeight: 52)
+            MappableButtonKey(
+                button: .rec, title: "REC", state: state, select: { select(.button(.rec)) }, minHeight: 52)
         }
         .frame(minWidth: 92, maxWidth: 130)
     }
@@ -159,7 +163,9 @@ struct ShiftClusterView: View {
     let state: VisualizerState
     let toggle: (ShiftMask) -> Void
 
-    private static let shifts: [(PhysicalButton, ShiftMask)] = [(.shift1, .shift1), (.shift2, .shift2), (.shift3, .shift3)]
+    private static let shifts: [(PhysicalButton, ShiftMask)] = [
+        (.shift1, .shift1), (.shift2, .shift2), (.shift3, .shift3),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

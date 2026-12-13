@@ -7,7 +7,8 @@ enum BlinkCommand {
         let timing: BlinkTimingReport
         let ledReport: LEDStateReport?
         do {
-            timing = try BlinkTimingReport(onTime: options.onTime, offTime: options.offTime, allowZero: options.allowZero)
+            timing = try BlinkTimingReport(
+                onTime: options.onTime, offTime: options.offTime, allowZero: options.allowZero)
             ledReport = try options.led?.report(value: options.mode)
         } catch {
             Console.error("error: \(error)")
@@ -32,7 +33,8 @@ enum BlinkCommand {
 
         if let ledReport {
             if ledReport.containsFirmwareRejectedValue {
-                Console.out("note: mode 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
+                Console.out(
+                    "note: mode 3 is rejected by the firmware with a USB STALL; the LEDs keep their previous state.")
             }
             let ledCode = session.sendFeature(ledReport.bytes, label: "LED mode \(options.mode)")
             Console.out("  " + ledReport.slotValuesDescription)

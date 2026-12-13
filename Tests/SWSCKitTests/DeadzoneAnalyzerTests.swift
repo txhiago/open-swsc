@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 @Suite("DeadzoneAnalyzer")
@@ -24,7 +25,7 @@ struct DeadzoneAnalyzerTests {
         #expect(x.peakToPeak == 2)
         #expect(x.maxAbsFromZero == 1)
         #expect(x.maxAbsFromMean == 1)
-        #expect(x.suggestedDeadzone == 3) // 1 + max(2, 2)
+        #expect(x.suggestedDeadzone == 3)  // 1 + max(2, 2)
 
         // A perfectly still axis still gets the minimum margin.
         let y = summary.y
@@ -44,16 +45,16 @@ struct DeadzoneAnalyzerTests {
         #expect(summary.x.peakToPeak == 2)
         #expect(summary.x.maxAbsFromZero == 7)
         #expect(summary.x.maxAbsFromMean == 1)
-        #expect(summary.x.suggestedDeadzone == 9) // 7 + max(2, 2)
+        #expect(summary.x.suggestedDeadzone == 9)  // 7 + max(2, 2)
 
         #expect(summary.y.mean == 3)
-        #expect(summary.y.suggestedDeadzone == 5) // 3 + max(2, 0)
+        #expect(summary.y.suggestedDeadzone == 5)  // 3 + max(2, 0)
 
         #expect(summary.rz.min == -12 && summary.rz.max == -10)
         #expect(summary.rz.mean == -11)
         #expect(summary.rz.maxAbsFromZero == 12)
         #expect(summary.rz.maxAbsFromMean == 1)
-        #expect(summary.rz.suggestedDeadzone == 14) // 12 + max(2, 2)
+        #expect(summary.rz.suggestedDeadzone == 14)  // 12 + max(2, 2)
     }
 
     @Test func largeNoiseBandDominatesMargin() throws {
@@ -63,7 +64,7 @@ struct DeadzoneAnalyzerTests {
         }
         let x = try #require(analyzer.summary()).x
         #expect(x.peakToPeak == 8)
-        #expect(x.suggestedDeadzone == 12) // 4 + max(2, 8)
+        #expect(x.suggestedDeadzone == 12)  // 4 + max(2, 8)
     }
 
     @Test func suggestionIsClampedToAxisMaximum() throws {

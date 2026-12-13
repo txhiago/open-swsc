@@ -211,12 +211,12 @@ public struct LayerKey: Hashable, Comparable, Sendable, Codable, CodingKeyRepres
     public init?(rawValue: String) {
         let characters = Array(rawValue.utf8)
         guard characters.count == 5,
-              characters[0] == UInt8(ascii: "p"),
-              characters[2] == UInt8(ascii: "-"),
-              characters[3] == UInt8(ascii: "s"),
-              (UInt8(ascii: "1")...UInt8(ascii: "3")).contains(characters[1]),
-              (UInt8(ascii: "0")...UInt8(ascii: "7")).contains(characters[4]),
-              let position = ProfileSwitchPosition(rawValue: Int(characters[1] - UInt8(ascii: "0")))
+            characters[0] == UInt8(ascii: "p"),
+            characters[2] == UInt8(ascii: "-"),
+            characters[3] == UInt8(ascii: "s"),
+            (UInt8(ascii: "1")...UInt8(ascii: "3")).contains(characters[1]),
+            (UInt8(ascii: "0")...UInt8(ascii: "7")).contains(characters[4]),
+            let position = ProfileSwitchPosition(rawValue: Int(characters[1] - UInt8(ascii: "0")))
         else {
             return nil
         }

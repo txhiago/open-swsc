@@ -10,16 +10,19 @@ private let allModifierFlags: CGEventFlags = [
     .maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn,
 ]
 
-private func make(_ kind: SyntheticEvent.Kind, _ modifiers: Set<KeyModifier> = [], at location: ScreenPoint? = nil) throws -> CGEvent {
+private func make(_ kind: SyntheticEvent.Kind, _ modifiers: Set<KeyModifier> = [], at location: ScreenPoint? = nil)
+    throws -> CGEvent
+{
     try #require(SyntheticEvent(kind: kind, modifiers: modifiers, location: location).makeCGEvent(source: nil))
 }
 
 @Suite("CGEvent mapping: keyboard and flags")
 struct CGEventKeyboardMappingTests {
-    @Test(arguments: [
-        (KeyModifier.command, CGEventFlags.maskCommand), (.shift, .maskShift), (.option, .maskAlternate),
-        (.control, .maskControl), (.function, .maskSecondaryFn),
-    ] as [(KeyModifier, CGEventFlags)])
+    @Test(
+        arguments: [
+            (KeyModifier.command, CGEventFlags.maskCommand), (.shift, .maskShift), (.option, .maskAlternate),
+            (.control, .maskControl), (.function, .maskSecondaryFn),
+        ] as [(KeyModifier, CGEventFlags)])
     func modifierFlags(_ modifier: KeyModifier, _ flag: CGEventFlags) {
         #expect(modifier.eventFlag == flag)
     }
@@ -57,13 +60,18 @@ struct CGEventKeyboardMappingTests {
 
 @Suite("CGEvent mapping: mouse")
 struct CGEventMouseMappingTests {
-    @Test(arguments: [
-        (MouseButton.left, Int64(0), CGEventType.leftMouseDown, CGEventType.leftMouseUp, CGEventType.leftMouseDragged),
-        (.right, 1, .rightMouseDown, .rightMouseUp, .rightMouseDragged),
-        (.middle, 2, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
-        (.button4, 3, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
-        (.button5, 4, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
-    ] as [(MouseButton, Int64, CGEventType, CGEventType, CGEventType)])
+    @Test(
+        arguments: [
+            (
+                MouseButton.left, Int64(0), CGEventType.leftMouseDown, CGEventType.leftMouseUp,
+                CGEventType.leftMouseDragged
+            ),
+            (.right, 1, .rightMouseDown, .rightMouseUp, .rightMouseDragged),
+            (.middle, 2, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
+            (.button4, 3, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
+            (.button5, 4, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
+            // swiftlint:disable:next large_tuple
+        ] as [(MouseButton, Int64, CGEventType, CGEventType, CGEventType)])
     func buttonTable(
         _ button: MouseButton, _ number: Int64, _ down: CGEventType, _ up: CGEventType, _ dragged: CGEventType
     ) throws {
@@ -139,16 +147,21 @@ struct ScreenGeometryTests {
 
     @Test func offscreenPointsClampToTheOriginDisplay() {
         let origin = ScreenPoint(x: 1900, y: 1070)
-        #expect(ScreenGeometry.constrain(ScreenPoint(x: 2000, y: 1200), from: origin, to: [main, left])
-            == ScreenPoint(x: 1919, y: 1079))
+        #expect(
+            ScreenGeometry.constrain(ScreenPoint(x: 2000, y: 1200), from: origin, to: [main, left])
+                == ScreenPoint(x: 1919, y: 1079))
         // Moving left from the side display past its top edge stays on the side display.
-        #expect(ScreenGeometry.constrain(ScreenPoint(x: -1300, y: 50), from: ScreenPoint(x: -1270, y: 120), to: [main, left])
-            == ScreenPoint(x: -1280, y: 100))
+        #expect(
+            ScreenGeometry.constrain(
+                ScreenPoint(x: -1300, y: 50), from: ScreenPoint(x: -1270, y: 120), to: [main, left])
+                == ScreenPoint(x: -1280, y: 100))
     }
 
     @Test func originOffEveryDisplayUsesTheFirstDisplay() {
-        #expect(ScreenGeometry.constrain(ScreenPoint(x: -5000, y: -5000), from: ScreenPoint(x: -4000, y: 0), to: [main, left])
-            == ScreenPoint(x: 0, y: 0))
+        #expect(
+            ScreenGeometry.constrain(
+                ScreenPoint(x: -5000, y: -5000), from: ScreenPoint(x: -4000, y: 0), to: [main, left])
+                == ScreenPoint(x: 0, y: 0))
     }
 
     @Test func noDisplaysKeepsThePoint() {

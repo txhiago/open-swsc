@@ -16,7 +16,8 @@ enum InputReportFixture {
         func tenBits(_ value: Int) -> UInt64 {
             UInt64(UInt16(bitPattern: Int16(value)) & 0x3FF)
         }
-        let payload = tenBits(x)
+        let payload =
+            tenBits(x)
             | tenBits(y) << 10
             | tenBits(rz) << 20
             | (padding30 & 0x3) << 30

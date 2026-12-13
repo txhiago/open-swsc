@@ -5,8 +5,8 @@
 // or an armed shortcut recorder) guard against the latest action type and never revert an explicit switch
 // or `Clear Binding`.
 
-import SwiftUI
 import SWSCKit
+import SwiftUI
 
 /// The eight `Action` cases as picker choices.
 enum ActionKind: String, CaseIterable, Identifiable {
@@ -104,13 +104,16 @@ struct ActionEditorView: View {
                     guard case let .mouseClick(_, currentCount) = action.wrappedValue else { return }
                     action.wrappedValue = .mouseClick(button: newButton, clickCount: currentCount)
                 }
-                Picker("Clicks", selection: Binding(
-                    get: { count },
-                    set: { newCount in
-                        guard case let .mouseClick(currentButton, _) = action.wrappedValue else { return }
-                        action.wrappedValue = .mouseClick(button: currentButton, clickCount: newCount)
-                    }
-                )) {
+                Picker(
+                    "Clicks",
+                    selection: Binding(
+                        get: { count },
+                        set: { newCount in
+                            guard case let .mouseClick(currentButton, _) = action.wrappedValue else { return }
+                            action.wrappedValue = .mouseClick(button: currentButton, clickCount: newCount)
+                        }
+                    )
+                ) {
                     ForEach(Array(ProfileSchema.clickCountRange), id: \.self) { value in
                         Text(EditorFormatting.clickName(value)).tag(value)
                     }

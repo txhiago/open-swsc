@@ -1,4 +1,5 @@
 import Testing
+
 @testable import SWSCKit
 
 @Suite("LEDStateReport encoding")

@@ -3,7 +3,7 @@ import SWSCKit
 
 /// Entry point of the `swsc-probe` hardware validation CLI.
 @main
-struct SWSCProbe {
+enum SWSCProbe {
     @MainActor
     static func main() {
         // Report a closed output pipe as EPIPE (handled by `Console`) instead of terminating.

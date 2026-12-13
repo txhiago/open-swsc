@@ -3,26 +3,27 @@
 import Foundation
 import SWSCKit
 import Testing
+
 @testable import SWSCRuntime
 
 private enum ResolutionFixtures {
     static let selfBundleID = "io.github.txhiago.open-swsc"
 
     static let games = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+        id: UUID.fixture("00000000-0000-4000-8000-000000000001"),
         name: "Games",
         associatedBundleIDs: ["com.example.Game", "com.example.shared"]
     )
     static let editor = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!,
+        id: UUID.fixture("00000000-0000-4000-8000-000000000002"),
         name: "Editor",
         associatedBundleIDs: ["com.example.editor", "com.example.shared"]
     )
     static let fallback = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!,
+        id: UUID.fixture("00000000-0000-4000-8000-000000000003"),
         name: "Fallback"
     )
-    static let deletedID = UUID(uuidString: "00000000-0000-4000-8000-0000000000FF")!
+    static let deletedID = UUID.fixture("00000000-0000-4000-8000-0000000000FF")
 
     static func collection(
         _ profiles: [Profile] = [games, editor, fallback],
@@ -40,77 +41,85 @@ private enum ResolutionFixtures {
 
 @Suite("ProfileResolver: precedence")
 struct ProfileResolverPrecedenceTests {
-    private typealias F = ResolutionFixtures
+    private typealias Fixtures = ResolutionFixtures
 
     @Test("A manual pin wins over an app match, the self app, and the default")
     func manualPin() {
-        let collection = F.collection()
-        let pinned = F.resolver.resolve(
-            collection: collection, activeBundleID: "com.example.game", manualProfileID: F.editor.id
+        let collection = Fixtures.collection()
+        let pinned = Fixtures.resolver.resolve(
+            collection: collection, activeBundleID: "com.example.game", manualProfileID: Fixtures.editor.id
         )
-        #expect(pinned == ProfileResolution(profile: F.editor, reason: .manualPin))
-        #expect(pinned.profileID == F.editor.id)
+        #expect(pinned == ProfileResolution(profile: Fixtures.editor, reason: .manualPin))
+        #expect(pinned.profileID == Fixtures.editor.id)
 
-        let pinnedInSelfApp = F.resolver.resolve(
-            collection: collection, activeBundleID: F.selfBundleID,
-            manualProfileID: F.fallback.id, previousProfileID: F.games.id
+        let pinnedInSelfApp = Fixtures.resolver.resolve(
+            collection: collection, activeBundleID: Fixtures.selfBundleID,
+            manualProfileID: Fixtures.fallback.id, previousProfileID: Fixtures.games.id
         )
-        #expect(pinnedInSelfApp == ProfileResolution(profile: F.fallback, reason: .manualPin))
+        #expect(pinnedInSelfApp == ProfileResolution(profile: Fixtures.fallback, reason: .manualPin))
     }
 
     @Test("A pin to a deleted profile falls through to the next rule")
     func stalePin() {
-        let resolution = F.resolver.resolve(
-            collection: F.collection(), activeBundleID: "com.example.game", manualProfileID: F.deletedID
+        let resolution = Fixtures.resolver.resolve(
+            collection: Fixtures.collection(), activeBundleID: "com.example.game", manualProfileID: Fixtures.deletedID
         )
-        #expect(resolution == ProfileResolution(profile: F.games, reason: .appMatch(bundleID: "com.example.game")))
+        #expect(
+            resolution == ProfileResolution(profile: Fixtures.games, reason: .appMatch(bundleID: "com.example.game")))
     }
 
-    @Test("Bundle IDs match trimmed and case-insensitively on both sides",
-          arguments: ["com.example.game", "COM.EXAMPLE.GAME", "  com.Example.Game\n"])
+    @Test(
+        "Bundle IDs match trimmed and case-insensitively on both sides",
+        arguments: ["com.example.game", "COM.EXAMPLE.GAME", "  com.Example.Game\n"])
     func caseInsensitiveMatch(_ activeBundleID: String) {
-        let resolution = F.resolver.resolve(collection: F.collection(), activeBundleID: activeBundleID)
-        #expect(resolution == ProfileResolution(profile: F.games, reason: .appMatch(bundleID: "com.example.game")))
+        let resolution = Fixtures.resolver.resolve(collection: Fixtures.collection(), activeBundleID: activeBundleID)
+        #expect(
+            resolution == ProfileResolution(profile: Fixtures.games, reason: .appMatch(bundleID: "com.example.game")))
     }
 
     @Test("Profiles edited in memory with unnormalized bundle IDs still match")
     func unnormalizedStoredBundleIDs() {
-        var editor = F.editor
+        var editor = Fixtures.editor
         editor.associatedBundleIDs = ["  Com.Example.EDITOR "]
-        let resolution = F.resolver.resolve(collection: F.collection([F.games, editor]), activeBundleID: "com.example.editor")
+        let resolution = Fixtures.resolver.resolve(
+            collection: Fixtures.collection([Fixtures.games, editor]), activeBundleID: "com.example.editor")
         #expect(resolution == ProfileResolution(profile: editor, reason: .appMatch(bundleID: "com.example.editor")))
     }
 
     @Test("Several profiles listing one bundle ID: the first in collection order wins")
     func tieBreaksByCollectionOrder() {
-        let forward = F.resolver.resolve(collection: F.collection([F.games, F.editor]), activeBundleID: "com.example.shared")
-        #expect(forward.profile == F.games)
-        let reversed = F.resolver.resolve(collection: F.collection([F.editor, F.games]), activeBundleID: "com.example.shared")
-        #expect(reversed.profile == F.editor)
+        let forward = Fixtures.resolver.resolve(
+            collection: Fixtures.collection([Fixtures.games, Fixtures.editor]), activeBundleID: "com.example.shared")
+        #expect(forward.profile == Fixtures.games)
+        let reversed = Fixtures.resolver.resolve(
+            collection: Fixtures.collection([Fixtures.editor, Fixtures.games]), activeBundleID: "com.example.shared")
+        #expect(reversed.profile == Fixtures.editor)
         #expect(reversed.reason == .appMatch(bundleID: "com.example.shared"))
     }
 
-    @Test("An unmatched, missing, or blank bundle ID falls back to the default profile",
-          arguments: ["com.example.unknown", nil, "", "   "] as [String?])
+    @Test(
+        "An unmatched, missing, or blank bundle ID falls back to the default profile",
+        arguments: ["com.example.unknown", nil, "", "   "] as [String?])
     func defaultProfile(_ activeBundleID: String?) {
-        let resolution = F.resolver.resolve(collection: F.collection(), activeBundleID: activeBundleID)
-        #expect(resolution == ProfileResolution(profile: F.fallback, reason: .defaultProfile))
+        let resolution = Fixtures.resolver.resolve(collection: Fixtures.collection(), activeBundleID: activeBundleID)
+        #expect(resolution == ProfileResolution(profile: Fixtures.fallback, reason: .defaultProfile))
     }
 
-    @Test("Without a default, or with a default pointing to a deleted profile, the first profile wins",
-          arguments: [nil, ResolutionFixtures.deletedID] as [UUID?])
+    @Test(
+        "Without a default, or with a default pointing to a deleted profile, the first profile wins",
+        arguments: [nil, ResolutionFixtures.deletedID] as [UUID?])
     func firstProfile(_ defaultProfileID: UUID?) {
-        let collection = F.collection([F.editor, F.games], defaultProfileID: defaultProfileID)
-        let resolution = F.resolver.resolve(collection: collection, activeBundleID: "com.example.unknown")
-        #expect(resolution == ProfileResolution(profile: F.editor, reason: .firstProfile))
+        let collection = Fixtures.collection([Fixtures.editor, Fixtures.games], defaultProfileID: defaultProfileID)
+        let resolution = Fixtures.resolver.resolve(collection: collection, activeBundleID: "com.example.unknown")
+        #expect(resolution == ProfileResolution(profile: Fixtures.editor, reason: .firstProfile))
     }
 
     @Test("An empty collection resolves to no profile, even with a pin, previous profile, or default")
     func emptyCollection() {
-        let collection = F.collection([], defaultProfileID: F.fallback.id)
-        let resolution = F.resolver.resolve(
-            collection: collection, activeBundleID: F.selfBundleID,
-            manualProfileID: F.games.id, previousProfileID: F.editor.id
+        let collection = Fixtures.collection([], defaultProfileID: Fixtures.fallback.id)
+        let resolution = Fixtures.resolver.resolve(
+            collection: collection, activeBundleID: Fixtures.selfBundleID,
+            manualProfileID: Fixtures.games.id, previousProfileID: Fixtures.editor.id
         )
         #expect(resolution == ProfileResolution(profile: nil, reason: .noProfiles))
         #expect(resolution.profileID == nil)
@@ -119,58 +128,62 @@ struct ProfileResolverPrecedenceTests {
 
 @Suite("ProfileResolver: OpenSWSC in front")
 struct ProfileResolverSelfAppTests {
-    private typealias F = ResolutionFixtures
+    private typealias Fixtures = ResolutionFixtures
 
-    @Test("ignoreSelfAppForAutoSwitch keeps the previous profile while OpenSWSC is frontmost",
-          arguments: ["io.github.txhiago.open-swsc", " IO.GitHub.TXhiago.Open-SWSC "])
+    @Test(
+        "ignoreSelfAppForAutoSwitch keeps the previous profile while OpenSWSC is frontmost",
+        arguments: ["io.github.txhiago.open-swsc", " IO.GitHub.TXhiago.Open-SWSC "])
     func preservesPreviousProfile(_ activeBundleID: String) {
-        let resolution = F.resolver.resolve(
-            collection: F.collection(), activeBundleID: activeBundleID, previousProfileID: F.editor.id
+        let resolution = Fixtures.resolver.resolve(
+            collection: Fixtures.collection(), activeBundleID: activeBundleID, previousProfileID: Fixtures.editor.id
         )
-        #expect(resolution == ProfileResolution(profile: F.editor, reason: .preservedForSelfApp))
+        #expect(resolution == ProfileResolution(profile: Fixtures.editor, reason: .preservedForSelfApp))
     }
 
     @Test("Self-app preservation beats a profile that lists OpenSWSC itself")
     func preservationBeatsSelfAppMatch() {
-        let selfMapped = Profile(name: "Self", associatedBundleIDs: [F.selfBundleID])
-        let collection = F.collection([selfMapped, F.games])
-        let preserved = F.resolver.resolve(collection: collection, activeBundleID: F.selfBundleID, previousProfileID: F.games.id)
-        #expect(preserved == ProfileResolution(profile: F.games, reason: .preservedForSelfApp))
-        let off = F.resolver.resolve(
-            collection: F.collection([selfMapped, F.games], ignoreSelfApp: false),
-            activeBundleID: F.selfBundleID, previousProfileID: F.games.id
+        let selfMapped = Profile(name: "Self", associatedBundleIDs: [Fixtures.selfBundleID])
+        let collection = Fixtures.collection([selfMapped, Fixtures.games])
+        let preserved = Fixtures.resolver.resolve(
+            collection: collection, activeBundleID: Fixtures.selfBundleID, previousProfileID: Fixtures.games.id)
+        #expect(preserved == ProfileResolution(profile: Fixtures.games, reason: .preservedForSelfApp))
+        let off = Fixtures.resolver.resolve(
+            collection: Fixtures.collection([selfMapped, Fixtures.games], ignoreSelfApp: false),
+            activeBundleID: Fixtures.selfBundleID, previousProfileID: Fixtures.games.id
         )
-        #expect(off == ProfileResolution(profile: selfMapped, reason: .appMatch(bundleID: F.selfBundleID)))
+        #expect(off == ProfileResolution(profile: selfMapped, reason: .appMatch(bundleID: Fixtures.selfBundleID)))
     }
 
     @Test("With ignoreSelfAppForAutoSwitch off, OpenSWSC is treated like any other app")
     func disabled() {
-        let resolution = F.resolver.resolve(
-            collection: F.collection(ignoreSelfApp: false), activeBundleID: F.selfBundleID, previousProfileID: F.editor.id
+        let resolution = Fixtures.resolver.resolve(
+            collection: Fixtures.collection(ignoreSelfApp: false), activeBundleID: Fixtures.selfBundleID,
+            previousProfileID: Fixtures.editor.id
         )
-        #expect(resolution == ProfileResolution(profile: F.fallback, reason: .defaultProfile))
+        #expect(resolution == ProfileResolution(profile: Fixtures.fallback, reason: .defaultProfile))
     }
 
     @Test("A deleted or missing previous profile falls through to the default")
     func noPreviousProfile() {
-        for previous in [nil, F.deletedID] as [UUID?] {
-            let resolution = F.resolver.resolve(
-                collection: F.collection(), activeBundleID: F.selfBundleID, previousProfileID: previous
+        for previous in [nil, Fixtures.deletedID] as [UUID?] {
+            let resolution = Fixtures.resolver.resolve(
+                collection: Fixtures.collection(), activeBundleID: Fixtures.selfBundleID, previousProfileID: previous
             )
-            #expect(resolution == ProfileResolution(profile: F.fallback, reason: .defaultProfile))
+            #expect(resolution == ProfileResolution(profile: Fixtures.fallback, reason: .defaultProfile))
         }
     }
 
     @Test("Other apps ignore previousProfileID")
     func otherAppsIgnorePrevious() {
-        let matched = F.resolver.resolve(
-            collection: F.collection(), activeBundleID: "com.example.game", previousProfileID: F.editor.id
+        let matched = Fixtures.resolver.resolve(
+            collection: Fixtures.collection(), activeBundleID: "com.example.game", previousProfileID: Fixtures.editor.id
         )
-        #expect(matched.profile == F.games)
-        let unmatched = F.resolver.resolve(
-            collection: F.collection(), activeBundleID: "com.example.unknown", previousProfileID: F.editor.id
+        #expect(matched.profile == Fixtures.games)
+        let unmatched = Fixtures.resolver.resolve(
+            collection: Fixtures.collection(), activeBundleID: "com.example.unknown",
+            previousProfileID: Fixtures.editor.id
         )
-        #expect(unmatched == ProfileResolution(profile: F.fallback, reason: .defaultProfile))
+        #expect(unmatched == ProfileResolution(profile: Fixtures.fallback, reason: .defaultProfile))
     }
 
     @Test("A resolver without a self bundle ID never preserves")
@@ -178,21 +191,28 @@ struct ProfileResolverSelfAppTests {
         let resolver = ProfileResolver(selfBundleID: "  ")
         #expect(resolver.selfBundleID == nil)
         let resolution = resolver.resolve(
-            collection: F.collection(), activeBundleID: F.selfBundleID, previousProfileID: F.editor.id
+            collection: Fixtures.collection(), activeBundleID: Fixtures.selfBundleID,
+            previousProfileID: Fixtures.editor.id
         )
         #expect(resolution.reason == .defaultProfile)
     }
 
     @Test("The default self bundle ID is the app's own ID inside an .app, else the shipped OpenSWSC ID")
     func defaultSelfBundleID() {
-        #expect(ProfileResolver.openSWSCBundleIdentifier == F.selfBundleID)
+        #expect(ProfileResolver.openSWSCBundleIdentifier == Fixtures.selfBundleID)
         let app = URL(fileURLWithPath: "/Applications/OpenSWSC.app")
         let tool = URL(fileURLWithPath: "/usr/local/bin")
-        #expect(ProfileResolver.defaultSelfBundleIdentifier(mainBundleIdentifier: "Dev.Example.OpenSWSC", mainBundleURL: app)
-            == "dev.example.openswsc")
-        #expect(ProfileResolver.defaultSelfBundleIdentifier(mainBundleIdentifier: nil, mainBundleURL: app) == F.selfBundleID)
-        #expect(ProfileResolver.defaultSelfBundleIdentifier(mainBundleIdentifier: "com.apple.xctest", mainBundleURL: tool)
-            == F.selfBundleID)
-        #expect(ProfileResolver(selfBundleID: " IO.github.txhiago.OPEN-swsc ").selfBundleID == F.selfBundleID)
+        #expect(
+            ProfileResolver.defaultSelfBundleIdentifier(
+                mainBundleIdentifier: "Dev.Example.OpenSWSC", mainBundleURL: app)
+                == "dev.example.openswsc")
+        #expect(
+            ProfileResolver.defaultSelfBundleIdentifier(mainBundleIdentifier: nil, mainBundleURL: app)
+                == Fixtures.selfBundleID
+        )
+        #expect(
+            ProfileResolver.defaultSelfBundleIdentifier(mainBundleIdentifier: "com.apple.xctest", mainBundleURL: tool)
+                == Fixtures.selfBundleID)
+        #expect(ProfileResolver(selfBundleID: " IO.github.txhiago.OPEN-swsc ").selfBundleID == Fixtures.selfBundleID)
     }
 }

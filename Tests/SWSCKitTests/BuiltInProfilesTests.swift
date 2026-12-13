@@ -2,6 +2,7 @@
 
 import Foundation
 import Testing
+
 @testable import SWSCKit
 
 @Suite("Built-in starter profiles")

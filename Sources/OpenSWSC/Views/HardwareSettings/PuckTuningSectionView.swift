@@ -1,8 +1,8 @@
 // Axis tuning (`X`, `Y`, `Rz`), live puck calibration bars, response curve preview, and Shift-transition suppression.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// Puck threshold, deadzone, live calibration, response curve preview, and Shift-transition suppression sections.
 ///
@@ -54,10 +54,12 @@ struct PuckTuningSectionView<CalibrationContent: View, CurveContent: View>: View
         Group {
             if let profileName = selectedProfileName, let onToggleProfileOverride {
                 Section("Tuning Scope") {
-                    Toggle("Customize hardware tuning for \"\(profileName)\"", isOn: Binding(
-                        get: { isUsingProfileOverride },
-                        set: { onToggleProfileOverride($0) }
-                    ))
+                    Toggle(
+                        "Customize hardware tuning for \"\(profileName)\"",
+                        isOn: Binding(
+                            get: { isUsingProfileOverride },
+                            set: { onToggleProfileOverride($0) }
+                        ))
                     Text(
                         isUsingProfileOverride
                             ? "Changes below apply only to \"\(profileName)\"."
@@ -182,21 +184,23 @@ struct PuckTuningSectionView<CalibrationContent: View, CurveContent: View>: View
             }
 
             Section {
-                Toggle("Suppress puck movement briefly after Shift changes", isOn: Binding(
-                    get: { draft.shiftTransitionPuckSuppressionMs > 0 },
-                    set: { enabled in
-                        if enabled {
-                            let target = max(10, lastNonZeroSuppressionMs)
-                            draft = HardwareTuningEdits.settingShiftSuppressionMs(target, in: draft)
-                        } else {
-                            if draft.shiftTransitionPuckSuppressionMs > 0 {
-                                lastNonZeroSuppressionMs = draft.shiftTransitionPuckSuppressionMs
+                Toggle(
+                    "Suppress puck movement briefly after Shift changes",
+                    isOn: Binding(
+                        get: { draft.shiftTransitionPuckSuppressionMs > 0 },
+                        set: { enabled in
+                            if enabled {
+                                let target = max(10, lastNonZeroSuppressionMs)
+                                draft = HardwareTuningEdits.settingShiftSuppressionMs(target, in: draft)
+                            } else {
+                                if draft.shiftTransitionPuckSuppressionMs > 0 {
+                                    lastNonZeroSuppressionMs = draft.shiftTransitionPuckSuppressionMs
+                                }
+                                draft = HardwareTuningEdits.settingShiftSuppressionMs(0, in: draft)
                             }
-                            draft = HardwareTuningEdits.settingShiftSuppressionMs(0, in: draft)
+                            onCommitDraft()
                         }
-                        onCommitDraft()
-                    }
-                ))
+                    ))
 
                 if draft.shiftTransitionPuckSuppressionMs > 0 {
                     TuningSliderRow(
@@ -421,7 +425,8 @@ struct ResponseCurveChart: View {
             let dzWidth = CGFloat(Double(deadzone) / 511.0) * plot.width
             let dzRect = CGRect(x: plot.minX, y: plot.minY, width: min(plot.width, dzWidth), height: plot.height)
             context.fill(Path(dzRect), with: .color(.orange.opacity(0.14)))
-            context.stroke(Path(roundedRect: plot, cornerRadius: 4), with: .color(.secondary.opacity(0.25)), lineWidth: 1)
+            context.stroke(
+                Path(roundedRect: plot, cornerRadius: 4), with: .color(.secondary.opacity(0.25)), lineWidth: 1)
 
             let steps = 64
             for curve in ResponseCurve.allCases {

@@ -52,7 +52,9 @@ struct DeviceSession {
     @discardableResult
     func sendFeature(_ bytes: [UInt8], label: String) -> IOReturnCode {
         let code = connection.setReport(bytes, kind: .feature)
-        Console.out("SetReport feature ID \(bytes.first.map(String.init) ?? "?") [\(label)]: \(HexFormatting.string(bytes)) -> \(code)")
+        Console.out(
+            "SetReport feature ID \(bytes.first.map(String.init) ?? "?") [\(label)]: \(HexFormatting.string(bytes)) -> \(code)"
+        )
         if !code.isSuccess, let guidance = HIDTransportError.guidance(for: code) {
             Console.error(guidance)
         }

@@ -94,9 +94,17 @@ swift test
 swift run swsc-probe --help
 ./scripts/bundle-app.sh
 ./scripts/release.sh --ad-hoc
+./scripts/lint.sh
 ```
 
 With Command Line Tools only (no Xcode), `swift test` may need `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing` (see `README.md`). Tests use **Swift Testing** (`import Testing`), not XCTest.
+
+### Lint & Formatting
+
+- `./scripts/lint.sh` is the lint gate (`--ci` makes a missing `swiftlint` or `swift format` a failure). It checks, in order: the import boundaries from the Code Guidelines below, `bash -n` on `scripts/*.sh`, `plutil -lint` on `Packaging/OpenSWSC/Info.plist`, `swift format lint --strict`, and `swiftlint lint --strict`. Every warning fails.
+- **`swift format` owns layout** ([`.swift-format`](.swift-format): 4-space indentation, 120-column lines, ordered imports, multi-line trailing commas). Run `swift format format --in-place --configuration .swift-format --recursive Sources Tests` before committing. The configuration uses only keys and rules available since `swift-format` 600 (Swift 6.0 / Xcode 16), so every Swift 6 toolchain formats identically.
+- **SwiftLint owns static quality and safety checks** ([`.swiftlint.yml`](.swiftlint.yml)); its pure-layout rules are disabled so the two tools never disagree. `force_unwrapping`, `force_try`, and `force_cast` are enforced in `Sources/` and `Tests/`: prefer `guard let`, `try #require(...)` in tests, and `UUID.fixture(_:)` for literal fixture identifiers. A `// swiftlint:disable` directive needs a one-line justification next to it and the narrowest scope (`:this` / `:next`).
+- Build with `-Xswiftc -warnings-as-errors` to match CI: compiler warnings are not allowed.
 
 ### Code Guidelines
 

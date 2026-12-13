@@ -77,7 +77,8 @@ public final class HIDDeviceConnection {
     }
 
     /// Starts delivering Input Reports to `handler` (on the main actor, while the main run loop runs).
-    public func startInputReports(_ handler: @escaping @MainActor (InputReportEvent) -> Void) throws(HIDTransportError) {
+    public func startInputReports(_ handler: @escaping @MainActor (InputReportEvent) -> Void) throws(HIDTransportError)
+    {
         guard isOpen, let context = retainedSelf else { throw HIDTransportError.connectionClosed }
         inputHandler = handler
         guard !isReceivingInput else { return }
@@ -115,9 +116,12 @@ public final class HIDDeviceConnection {
     public func setReport(_ bytes: [UInt8], kind: HIDReportKind = .feature) -> IOReturnCode {
         guard isOpen else { return .notOpen }
         guard let reportID = bytes.first else { return .badArgument }
-        let result = bytes.withUnsafeBufferPointer { buffer in
-            IOHIDDeviceSetReport(device, kind.ioReportType, CFIndex(reportID), buffer.baseAddress!, buffer.count)
+        // `bytes` is non-empty here, so the buffer always has a base address.
+        let result: IOReturn? = bytes.withUnsafeBufferPointer { buffer in
+            guard let baseAddress = buffer.baseAddress else { return nil }
+            return IOHIDDeviceSetReport(device, kind.ioReportType, CFIndex(reportID), baseAddress, buffer.count)
         }
+        guard let result else { return .badArgument }
         return IOReturnCode(rawValue: result)
     }
 
@@ -127,10 +131,12 @@ public final class HIDDeviceConnection {
         var buffer = [UInt8](repeating: 0, count: max(1, length))
         buffer[0] = reportID
         var actualLength = CFIndex(buffer.count)
-        let result = buffer.withUnsafeMutableBufferPointer { pointer in
-            IOHIDDeviceGetReport(device, kind.ioReportType, CFIndex(reportID), pointer.baseAddress!, &actualLength)
+        // `buffer` holds at least one byte, so it always has a base address.
+        let result: IOReturn? = buffer.withUnsafeMutableBufferPointer { pointer in
+            guard let baseAddress = pointer.baseAddress else { return nil }
+            return IOHIDDeviceGetReport(device, kind.ioReportType, CFIndex(reportID), baseAddress, &actualLength)
         }
-        let code = IOReturnCode(rawValue: result)
+        let code = result.map { IOReturnCode(rawValue: $0) } ?? .badArgument
         guard code.isSuccess else {
             return .failure(.reportTransferFailed(operation: "GetReport", kind: kind, reportID: reportID, code: code))
         }
@@ -194,6 +200,7 @@ private final class ReportBuffer {
 // C callbacks. They are plain global functions (no captures) so they convert to C function pointers.
 // The device is scheduled on the main run loop, so these always run on the main thread.
 
+// swiftlint:disable:next function_parameter_count
 private func hidInputReportCallback(
     context: UnsafeMutableRawPointer?,
     result: IOReturn,

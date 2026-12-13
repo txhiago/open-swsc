@@ -1,9 +1,9 @@
 // Root of the Hardware Tuning, Button Debounce, LEDs & Blink, and Transport & Diagnostics settings (Issue #15).
 // Preserves the `HardwareSettingsView(model: AppModel)` initializer wired by `MainWindowView.swift`.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// Sub-tabs inside the Hardware & LEDs section of the Configuration Window.
 enum HardwareSettingsTab: String, CaseIterable, Identifiable {
@@ -234,7 +234,8 @@ private struct LiveResponseCurveObserver: View {
 
     var body: some View {
         let raw = model.snapshot.rawPuck
-        let sample = axis == .xy
+        let sample =
+            axis == .xy
             ? (abs(raw.x) >= abs(raw.y) ? raw.x : raw.y)
             : raw.rz
         ResponseCurveChart(

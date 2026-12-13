@@ -4,6 +4,7 @@
 import Foundation
 import ServiceManagement
 import Testing
+
 @testable import SWSCRuntime
 
 private struct FakeServiceError: Error, LocalizedError {

@@ -3,9 +3,9 @@
 // methods; they never talk to `ProfileStore` or `RuntimeCoordinator` directly.
 
 import Foundation
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 /// A control the user can select in the visualizer (`#13`) and edit in the inspector (`#14`).
 enum EditableControl: Hashable, Sendable {
@@ -184,7 +184,8 @@ final class AppModel {
         self.coordinator = coordinator
         self.snapshot = coordinator.snapshot
         self.editingSwitchPosition = coordinator.snapshot.profileSwitchPosition
-        self.selectedProfileID = settings.defaultProfileID.flatMap { id in profiles.first { $0.id == id }?.id }
+        self.selectedProfileID =
+            settings.defaultProfileID.flatMap { id in profiles.first { $0.id == id }?.id }
             ?? profiles.first?.id
 
         coordinator.onSnapshotChange = { [weak self] snapshot in

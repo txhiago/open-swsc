@@ -2,9 +2,9 @@
 // the tuning thresholds of the edited layer's axis mode, and the live engaged directions.
 // Raw axes span `-512...511`: left/forward/counter-clockwise are negative (`docs/mssc-hardware-reference.md` §4.1).
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 private let rawLimit = 512.0
 
@@ -68,7 +68,8 @@ struct PuckReticleView: View {
             return "Puck X/Y: \(ActionSummary.modeName(of: state.axes.xy))"
         }
         let entries = [("Left", left), ("Right", right), ("Forward", forward), ("Back", back)]
-        return entries
+        return
+            entries
             .map { "\($0.0): \($0.1.map(ActionSummary.text(for:)) ?? "Unbound")" }
             .joined(separator: "\n")
     }
@@ -115,9 +116,15 @@ private struct ReticleCanvas: View {
             let engage = CGFloat(tuning.xyDiscreteEngage) * scale
             let strips: [(PuckDirection, CGRect)] = [
                 (.left, CGRect(x: plate.minX, y: plate.minY, width: plate.width / 2 - engage, height: plate.height)),
-                (.right, CGRect(x: center.x + engage, y: plate.minY, width: plate.width / 2 - engage, height: plate.height)),
+                (
+                    .right,
+                    CGRect(x: center.x + engage, y: plate.minY, width: plate.width / 2 - engage, height: plate.height)
+                ),
                 (.forward, CGRect(x: plate.minX, y: plate.minY, width: plate.width, height: plate.height / 2 - engage)),
-                (.back, CGRect(x: plate.minX, y: center.y + engage, width: plate.width, height: plate.height / 2 - engage)),
+                (
+                    .back,
+                    CGRect(x: plate.minX, y: center.y + engage, width: plate.width, height: plate.height / 2 - engage)
+                ),
             ]
             for (direction, rect) in strips where engaged.contains(direction) {
                 context.fill(
@@ -266,14 +273,19 @@ private struct TwistCanvas: View {
             }
             func point(_ degrees: Double, _ length: CGFloat) -> CGPoint {
                 let radians = degrees * .pi / 180
-                return CGPoint(x: center.x + CGFloat(cos(radians)) * length, y: center.y + CGFloat(sin(radians)) * length)
+                return CGPoint(
+                    x: center.x + CGFloat(cos(radians)) * length, y: center.y + CGFloat(sin(radians)) * length)
             }
             func arc(from start: Double, to end: Double, radius length: CGFloat) -> Path {
                 var path = Path()
                 let steps = max(2, Int(abs(end - start) / 3))
                 for step in 0...steps {
                     let degrees = start + (end - start) * Double(step) / Double(steps)
-                    if step == 0 { path.move(to: point(degrees, length)) } else { path.addLine(to: point(degrees, length)) }
+                    if step == 0 {
+                        path.move(to: point(degrees, length))
+                    } else {
+                        path.addLine(to: point(degrees, length))
+                    }
                 }
                 return path
             }
@@ -333,7 +345,8 @@ private struct TwistCanvas: View {
             var needle = Path()
             needle.move(to: center)
             needle.addLine(to: point(angle(raw: Double(raw)), radius))
-            context.stroke(needle, with: .color(VisualizerPalette.live), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            context.stroke(
+                needle, with: .color(VisualizerPalette.live), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
             context.fill(
                 Path(ellipseIn: CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10)),
                 with: .color(VisualizerPalette.live)

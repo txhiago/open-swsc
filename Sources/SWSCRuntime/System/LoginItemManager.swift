@@ -166,11 +166,14 @@ public final class LoginItemManager: LoginItemManaging {
         case .notRegistered:
             return "Enable to start OpenSWSC automatically in the Menu Bar when you sign in."
         case .requiresApproval:
-            return "macOS requires your approval before OpenSWSC can launch at login. Open System Settings > General > Login Items and allow OpenSWSC."
+            return
+                "macOS requires your approval before OpenSWSC can launch at login. Open System Settings > General > Login Items and allow OpenSWSC."
         case .notFound:
-            return "macOS could not locate this OpenSWSC.app bundle for Launch at Login. Move OpenSWSC.app into Applications and try again."
+            return
+                "macOS could not locate this OpenSWSC.app bundle for Launch at Login. Move OpenSWSC.app into Applications and try again."
         case .unavailableOutsideAppBundle:
-            return "Launch at Login is only available when running the packaged OpenSWSC.app bundle (build it with scripts/bundle-app.sh)."
+            return
+                "Launch at Login is only available when running the packaged OpenSWSC.app bundle (build it with scripts/bundle-app.sh)."
         }
     }
 
@@ -196,7 +199,8 @@ public final class LoginItemManager: LoginItemManaging {
 
     @discardableResult
     public func refresh() -> LoginItemStatus {
-        let nextStatus: LoginItemStatus = hooks.isBundledApp()
+        let nextStatus: LoginItemStatus =
+            hooks.isBundledApp()
             ? hooks.readStatus()
             : .unavailableOutsideAppBundle
         if nextStatus != status {

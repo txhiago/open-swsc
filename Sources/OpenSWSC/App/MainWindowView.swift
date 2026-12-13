@@ -1,9 +1,9 @@
 // The Configuration Window: a permissions banner, a section sidebar, and the section roots.
 // Wave 6 work lives in `Views/<Area>/`; this file already wires every root view.
 
-import SwiftUI
 import SWSCKit
 import SWSCRuntime
+import SwiftUI
 
 struct MainWindowView: View {
     /// The `Window` scene ID.
@@ -152,7 +152,8 @@ private struct MacroRecordingBanner: View {
             banner(
                 icon: "record.circle",
                 tint: .red,
-                text: "Macro Recording: Press Button 1–6 on the controller (hold Shift for a shifted layer), or press REC again to cancel."
+                text:
+                    "Macro Recording: Press Button 1–6 on the controller (hold Shift for a shifted layer), or press REC again to cancel."
             ) {
                 Button("Cancel", action: onCancel)
             }
@@ -162,7 +163,8 @@ private struct MacroRecordingBanner: View {
             banner(
                 icon: "record.circle.fill",
                 tint: .red,
-                text: "Recording \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer))) · \(stepCount) step\(stepCount == 1 ? "" : "s"). Type keys, then press REC to save\(escapeHint)."
+                text:
+                    "Recording \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer))) · \(stepCount) step\(stepCount == 1 ? "" : "s"). Type keys, then press REC to save\(escapeHint)."
             ) {
                 Button("Cancel", action: onCancel)
             }
@@ -181,7 +183,8 @@ private struct MacroRecordingBanner: View {
             banner(
                 icon: "checkmark.circle.fill",
                 tint: .green,
-                text: "Saved \"\(macroName)\" (\(stepCount) step\(stepCount == 1 ? "" : "s")) to \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer)))."
+                text:
+                    "Saved \"\(macroName)\" (\(stepCount) step\(stepCount == 1 ? "" : "s")) to \(target.button.physicalButton.displayName) (\(EditorFormatting.describe(target.layer)))."
             ) {
                 Button("Inspect") { onInspect(target) }
                 Button("Dismiss", action: onDismiss)
