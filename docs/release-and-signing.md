@@ -194,7 +194,7 @@ Runs on the same branch cancel each other, except on `main`. Run the same checks
 | Trigger | Version | Universal | Publishes a GitHub Release |
 | --- | --- | --- | --- |
 | Push a `v*` tag (`git push origin v1.0.0`) | Tag without the leading `v` | Always | Always; a version with a `-` suffix (`v1.0.0-beta.1`) is a prerelease |
-| Manual run (**Actions > Release > Run workflow**) | `version` input, else `<Info.plist version>-dev.<short-sha>` | `universal` input (default on) | Only with `publish_release`; `prerelease` marks it as a prerelease, and any `-` suffix always does |
+| Manual run (**Actions > Release > Run workflow**), from a branch or a tag ref | `version` input, else `<Info.plist version>-dev.<short-sha>` | `universal` input (default on) | Only with `publish_release`; `prerelease` marks it as a prerelease, and any `-` suffix always does |
 
 The job (45-minute timeout, `contents: write`) then:
 
@@ -204,7 +204,7 @@ The job (45-minute timeout, `contents: write`) then:
 4. Uploads the `.dmg`, `.zip`, and `.sha256` as workflow artifacts (kept 30 days) and lists them with their checksums in the job summary.
 5. When publishing, creates or updates the GitHub Release `v<version>` with `gh release` (authenticated with the workflow's `GITHUB_TOKEN`), attaches the three files, and writes release notes with install, Gatekeeper, and permission instructions plus GitHub's generated changelog. A manual run creates the tag on the commit it built.
 
-A manual run without `publish_release` is a dry run: download the artifacts from the run page to test them.
+A manual run without `publish_release` is a dry run, even when started from a tag ref: only a tag push publishes on its own. Download the artifacts from the run page to test them.
 
 ### 7.3 Installing an Ad-Hoc Signed Release
 
