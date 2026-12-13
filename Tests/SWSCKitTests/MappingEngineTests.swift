@@ -62,7 +62,7 @@ private enum EngineFixtures {
     /// continuous scroll.
     static func profile(fallback: Bool = true, tuning: HardwareTuning? = nil) -> Profile {
         Profile(
-            id: UUID(uuidString: "00000000-0000-4000-8000-0000000000E6")!,
+            id: UUID.fixture("00000000-0000-4000-8000-0000000000E6"),
             name: "Engine Test",
             fallbackToBaseLayer: fallback,
             tuningOverride: tuning,

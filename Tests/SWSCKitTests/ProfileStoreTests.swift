@@ -200,7 +200,7 @@ struct ProfileStorePersistenceTests {
 
         // A valid profile stored under the wrong file name.
         let mismatchURL = profiles.appendingPathComponent("22222222-2222-4222-8222-222222222222.json")
-        try ProfileJSON.encode(Profile(id: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!, name: "Moved"))
+        try ProfileJSON.encode(Profile(id: UUID.fixture("33333333-3333-4333-8333-333333333333"), name: "Moved"))
             .write(to: mismatchURL)
 
         let futureURL = profiles.appendingPathComponent("44444444-4444-4444-8444-444444444444.json")
@@ -221,7 +221,7 @@ struct ProfileStorePersistenceTests {
             snapshot.failures[1].error
                 == .profileIDMismatch(
                     fileName: mismatchURL.lastPathComponent,
-                    profileID: UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+                    profileID: UUID.fixture("33333333-3333-4333-8333-333333333333")
                 ))
         #expect(snapshot.failures[2].error == .unsupportedSchemaVersion(found: 7, supported: 1))
     }
@@ -269,10 +269,10 @@ struct ProfileStoreImportExportTests {
         #expect(
             ProfileFixtures.storeError {
                 try temp.store.exportProfile(
-                    id: UUID(uuidString: "55555555-5555-4555-8555-555555555555")!,
+                    id: UUID.fixture("55555555-5555-4555-8555-555555555555"),
                     to: temp.directory.appendingPathComponent("x.json"))
             }
-                == .profileNotFound(UUID(uuidString: "55555555-5555-4555-8555-555555555555")!))
+                == .profileNotFound(UUID.fixture("55555555-5555-4555-8555-555555555555")))
     }
 
     @Test func importGoldenIntoEmptyStoreKeepsID() throws {
@@ -442,7 +442,8 @@ struct ProfileSchemaMigrationTests {
 
 extension Data {
     /// Renames the golden profile's `name` key to the legacy `title` key.
-    fileprivate func replacingTitle() -> Data {
-        Data(String(decoding: self, as: UTF8.self).replacingOccurrences(of: #""name": "#, with: #""title": "#).utf8)
+    fileprivate func replacingTitle() throws -> Data {
+        let json = try #require(String(bytes: self, encoding: .utf8))
+        return Data(json.replacingOccurrences(of: #""name": "#, with: #""title": "#).utf8)
     }
 }

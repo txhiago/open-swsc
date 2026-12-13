@@ -170,7 +170,7 @@ struct ProbeArgumentParserTests {
 struct FormattingTests {
     @Test func hexFormatting() {
         #expect(HexFormatting.string([0x01, 0xFF, 0x0A]) == "01 ff 0a")
-        #expect(HexFormatting.string([UInt8]()) == "")
+        #expect(HexFormatting.string([UInt8]()).isEmpty)
         #expect(HexFormatting.prefixed(0x11, minimumDigits: 3) == "0x011")
         #expect(HexFormatting.prefixed(0xE000_02E2, minimumDigits: 8) == "0xe00002e2")
     }

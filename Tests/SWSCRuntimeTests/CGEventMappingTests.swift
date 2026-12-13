@@ -70,6 +70,7 @@ struct CGEventMouseMappingTests {
             (.middle, 2, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
             (.button4, 3, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
             (.button5, 4, .otherMouseDown, .otherMouseUp, .otherMouseDragged),
+            // swiftlint:disable:next large_tuple
         ] as [(MouseButton, Int64, CGEventType, CGEventType, CGEventType)])
     func buttonTable(
         _ button: MouseButton, _ number: Int64, _ down: CGEventType, _ up: CGEventType, _ dragged: CGEventType

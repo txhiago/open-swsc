@@ -104,7 +104,7 @@ private enum RecFixtures {
     static let device = FakeHIDTransport.candidate(1)
 
     static let profile = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C1")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000C1"),
         name: "RTS",
         layers: [
             p1s0: Layer(buttons: [
@@ -115,14 +115,14 @@ private enum RecFixtures {
     )
 
     static let otherProfile = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C2")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000C2"),
         name: "Other",
         associatedBundleIDs: ["com.example.other"],
         layers: [p1s0: Layer(buttons: [.button3: ButtonBinding(action: .keyTap(KeyCombo(keyCode: 2)))])]
     )
 
     static let continuousDragProfile = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C3")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000C3"),
         name: "Canvas Drag",
         layers: [
             p1s0: Layer(
@@ -546,7 +546,7 @@ struct RuntimeCoordinatorRecordingTests {
     }
 
     @Test("Disconnect, sleep, pause, profile switch, and recButtonMode change cancel recording safely")
-    func safetyCancellations() {
+    func safetyCancellations() throws {
         // Disconnect during recording
         do {
             let harness = Harness()
@@ -569,13 +569,14 @@ struct RuntimeCoordinatorRecordingTests {
             harness.send([.rec])
             harness.send([])
             harness.send([.button1])
-            let writesBeforeSleep = harness.transport.lastConnection!.setReports.count
+            let writesBeforeSleep = try #require(harness.transport.lastConnection).setReports.count
 
             harness.workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
             #expect(!harness.recorder.isRecording)
             #expect(!harness.coordinator.snapshot.macroRecording.isActive)
             #expect(harness.coordinator.snapshot.macroRecording.lastNotice == .cancelled(reason: .systemSleep))
-            let sleepWrites = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBeforeSleep))
+            let sleepWrites = Array(
+                try #require(harness.transport.lastConnection).setReports.dropFirst(writesBeforeSleep))
             #expect(sleepWrites == [LEDStateReport.allOff.bytes])
         }
 
@@ -655,7 +656,7 @@ struct RuntimeCoordinatorRecordingTests {
     @Test(
         "Safety boundaries during recording with deflected continuous-drag puck emit zero phantom clicks or LED flashes"
     )
-    func boundaryOrderingWithDeflectedContinuousDragPuck() {
+    func boundaryOrderingWithDeflectedContinuousDragPuck() throws {  // swiftlint:disable:this function_body_length
         func beginRecordingWithDeflectedPuck(settings: AppSettings = .default) -> Harness {
             let harness = Harness(
                 settings: settings,
@@ -678,7 +679,7 @@ struct RuntimeCoordinatorRecordingTests {
         // 1a. stop() with turnOffLEDsOnQuitOrSleep = true -> single allOff LED write, zero clicks, .stopped notice.
         do {
             let harness = beginRecordingWithDeflectedPuck()
-            let writesBefore = harness.transport.lastConnection!.setReports.count
+            let writesBefore = try #require(harness.transport.lastConnection).setReports.count
 
             harness.coordinator.stop()
             #expect(!harness.recorder.isRecording)
@@ -687,7 +688,7 @@ struct RuntimeCoordinatorRecordingTests {
             #expect(harness.newNonReleaseCalls.isEmpty)
             #expect(harness.newTransitions.isEmpty)
             #expect(harness.synthesizer.tracker.isIdle)
-            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            let writes = Array(try #require(harness.transport.lastConnection).setReports.dropFirst(writesBefore))
             #expect(writes == [LEDStateReport.allOff.bytes])
         }
 
@@ -708,7 +709,7 @@ struct RuntimeCoordinatorRecordingTests {
         // 2. setPaused(true) -> zero clicks AND single allOff USB write (no intermediate normal-LED flash).
         do {
             let harness = beginRecordingWithDeflectedPuck()
-            let writesBefore = harness.transport.lastConnection!.setReports.count
+            let writesBefore = try #require(harness.transport.lastConnection).setReports.count
 
             harness.coordinator.setPaused(true)
             #expect(!harness.recorder.isRecording)
@@ -717,14 +718,14 @@ struct RuntimeCoordinatorRecordingTests {
             #expect(harness.newNonReleaseCalls.isEmpty)
             #expect(harness.newTransitions.isEmpty)
             #expect(harness.synthesizer.tracker.isIdle)
-            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            let writes = Array(try #require(harness.transport.lastConnection).setReports.dropFirst(writesBefore))
             #expect(writes == [LEDStateReport.allOff.bytes])
         }
 
         // 3a. willSleepNotification (turnOffLEDsOnQuitOrSleep = true) -> zero clicks, single allOff, ticker stays stopped.
         do {
             let harness = beginRecordingWithDeflectedPuck()
-            let writesBefore = harness.transport.lastConnection!.setReports.count
+            let writesBefore = try #require(harness.transport.lastConnection).setReports.count
 
             harness.workspaceCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
             harness.advance(.milliseconds(50))
@@ -734,7 +735,7 @@ struct RuntimeCoordinatorRecordingTests {
             #expect(harness.newNonReleaseCalls.isEmpty)
             #expect(harness.newTransitions.isEmpty)
             #expect(harness.synthesizer.tracker.isIdle)
-            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            let writes = Array(try #require(harness.transport.lastConnection).setReports.dropFirst(writesBefore))
             #expect(writes == [LEDStateReport.allOff.bytes])
         }
 
@@ -769,7 +770,7 @@ struct RuntimeCoordinatorRecordingTests {
         // 5. Profile switch to non-drag profile -> zero clicks, single LED write matching incoming profile only.
         do {
             let harness = beginRecordingWithDeflectedPuck()
-            let writesBefore = harness.transport.lastConnection!.setReports.count
+            let writesBefore = try #require(harness.transport.lastConnection).setReports.count
 
             harness.workspaceCenter.post(
                 name: NSWorkspace.didActivateApplicationNotification,
@@ -785,7 +786,7 @@ struct RuntimeCoordinatorRecordingTests {
             let expectedIncomingLEDs = LEDPolicyEvaluator.report(
                 from: [.off, .off, .solid, .off, .off, .off, .off]
             )
-            let writes = Array(harness.transport.lastConnection!.setReports.dropFirst(writesBefore))
+            let writes = Array(try #require(harness.transport.lastConnection).setReports.dropFirst(writesBefore))
             #expect(writes == [expectedIncomingLEDs.bytes])
         }
 

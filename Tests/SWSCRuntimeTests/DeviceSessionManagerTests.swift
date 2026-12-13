@@ -35,9 +35,12 @@ private struct SessionFixture {
     let manager: DeviceSessionManager
     let recorder = SessionRecorder()
 
+    // Static fixtures cannot throw; these literals are valid by construction.
+    // swiftlint:disable force_try
     nonisolated static let blink = try! BlinkTimingReport(onTime: 20, offTime: 30)
     nonisolated static let ledOn = try! LEDStateReport(slotValues: [1, 0, 2, 0, 0, 0, 1])
     nonisolated static let ledOther = try! LEDStateReport(slotValues: [0, 1, 0, 0, 0, 0, 0])
+    // swiftlint:enable force_try
 
     init(
         devices: [HIDDeviceCandidate] = [],
@@ -58,8 +61,11 @@ private struct SessionFixture {
 
 private let deviceA = FakeHIDTransport.candidate(1)
 private let deviceB = FakeHIDTransport.candidate(2)
+// Global fixtures cannot throw; these captured frames are valid by construction.
+// swiftlint:disable force_try
 private let restReport = try! InputReport(bytes: HIDFakeFrames.restInput)
 private let button1Report = try! InputReport(bytes: HIDFakeFrames.button1Input)
+// swiftlint:enable force_try
 
 private let expectedConnectCalls: [FakeHIDConnection.Call] = [
     .onRemoval,

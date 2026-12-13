@@ -56,7 +56,7 @@ struct GoldenProfileJSONTests {
 
     @Test func encodingIsPrettySortedAndStable() throws {
         let data = try ProfileJSON.encode(ProfileFixtures.goldenProfile)
-        let text = String(decoding: data, as: UTF8.self)
+        let text = try #require(String(bytes: data, encoding: .utf8))
         #expect(
             text.hasPrefix(
                 "{\n  \"associatedBundleIDs\" : [\n    \"com.blizzard.starcraft2\"\n  ],\n  \"defaultAxes\" : {"))
@@ -218,7 +218,7 @@ struct ProfileRoundTripTests {
             showAdvancedMultiShiftLayers: true,
             ignoreSelfAppForAutoSwitch: false,
             launchAtLogin: true,
-            globalTuning: ProfileFixtures.kitchenSinkProfile.tuningOverride!,
+            globalTuning: try #require(ProfileFixtures.kitchenSinkProfile.tuningOverride),
             ledSettings: LEDSettings(
                 policy: .alwaysSolid, blinkOnActiveMacro: false, blinkOnMilliseconds: 14,
                 blinkOffMilliseconds: 3468, turnOffLEDsOnQuitOrSleep: false
@@ -610,7 +610,7 @@ struct ProfileValidationTests {
     }
 
     @Test func unknownDebounceOverrideButtonInJSON() throws {
-        let tuningJSON = String(decoding: try ProfileFixtures.rawEncode(HardwareTuning.default), as: UTF8.self)
+        let tuningJSON = try #require(String(bytes: ProfileFixtures.rawEncode(HardwareTuning.default), encoding: .utf8))
             .replacingOccurrences(
                 of: #""buttonDebounceOverrides":{}"#,
                 with: #""buttonDebounceOverrides":{"button13":{"pressMs":0,"releaseMs":0}}"#)
@@ -713,7 +713,7 @@ struct SettingsValidationTests {
     }
 
     @Test func unknownEnumValueIsMalformed() throws {
-        let json = String(decoding: try ProfileFixtures.rawEncode(AppSettings.default), as: UTF8.self)
+        let json = try #require(String(bytes: ProfileFixtures.rawEncode(AppSettings.default), encoding: .utf8))
             .replacingOccurrences(of: #""hidOpenMode":"shared""#, with: #""hidOpenMode":"exclusive""#)
         let error = ProfileFixtures.storeError { _ = try ProfileJSON.decodeSettings(from: Data(json.utf8)) }
         guard case .malformedJSON = error else {

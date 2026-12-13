@@ -127,7 +127,7 @@ struct LayerVocabularyTests {
 
     @Test func shiftMaskCodable() throws {
         let data = try JSONEncoder().encode([ShiftMask.base, [.shift1, .shift3], [.shift1, .shift2, .shift3]])
-        #expect(String(decoding: data, as: UTF8.self) == "[0,5,7]")
+        #expect(String(bytes: data, encoding: .utf8) == "[0,5,7]")
         #expect(
             try JSONDecoder().decode([ShiftMask].self, from: data) == [
                 .base, [.shift1, .shift3], [.shift1, .shift2, .shift3],

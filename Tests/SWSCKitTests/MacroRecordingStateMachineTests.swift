@@ -7,7 +7,7 @@ import Testing
 
 @Suite("MacroRecordingStateMachine")
 struct MacroRecordingStateMachineTests {
-    private static let profileID = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+    private static let profileID = UUID.fixture("11111111-2222-4333-8444-555555555555")
     private static let t0 = ContinuousClock.now
 
     private static func at(_ ms: Int) -> ContinuousClock.Instant {

@@ -81,7 +81,12 @@ public enum BuiltInProfiles {
         name: String? = nil
     ) -> Profile {
         let resolvedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = (resolvedName?.isEmpty == false) ? resolvedName! : template.displayName
+        let finalName: String
+        if let resolvedName, !resolvedName.isEmpty {
+            finalName = resolvedName
+        } else {
+            finalName = template.displayName
+        }
         switch template {
         case .rtsGeneric:
             return makeRTSGeneric(id: id, name: finalName)

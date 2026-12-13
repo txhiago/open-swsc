@@ -235,7 +235,7 @@ struct ActiveOutputTrackerMouseTests {
         #expect(tracker.pressKey(keyA, modifiers: []) == [.keyDown(keyA)])
     }
 
-    @Test func randomizedSequencesNeverLeaveAnythingHeld() {
+    @Test func randomizedSequencesNeverLeaveAnythingHeld() throws {
         // Deterministic pseudo-random press/release interleavings: every down has exactly one up.
         var generator = SplitMix64(seed: 0x5157_5343)
         let keys: [UInt16] = [keyA, keyB, keyS, leftShiftKey, rightShiftKey, leftCommandKey]
@@ -248,14 +248,17 @@ struct ActiveOutputTrackerMouseTests {
             for _ in 0..<30 {
                 switch generator.next() % 5 {
                 case 0, 1:
-                    let hold = (keys.randomElement(using: &generator)!, modifierSets.randomElement(using: &generator)!)
+                    let hold = (
+                        try #require(keys.randomElement(using: &generator)),
+                        try #require(modifierSets.randomElement(using: &generator))
+                    )
                     pressed.append(hold)
                     transitions += tracker.pressKey(hold.0, modifiers: hold.1)
                 case 2 where !pressed.isEmpty:
                     let hold = pressed.remove(at: Int(generator.next() % UInt64(pressed.count)))
                     transitions += tracker.releaseKey(hold.0, modifiers: hold.1)
                 case 3:
-                    let button = MouseButton.allCases.randomElement(using: &generator)!
+                    let button = try #require(MouseButton.allCases.randomElement(using: &generator))
                     pressedButtons.append(button)
                     transitions += tracker.pressMouseButton(button)
                 default:

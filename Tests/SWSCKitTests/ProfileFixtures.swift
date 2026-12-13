@@ -63,7 +63,7 @@ enum ProfileFixtures {
         }
         """#
 
-    static let goldenProfileID = UUID(uuidString: "8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0")!
+    static let goldenProfileID = UUID.fixture("8F3C6E7B-9A1D-4F24-9C52-1C942F6E11A0")
 
     /// The Section 5 example built in Swift.
     static var goldenProfile: Profile {
@@ -116,7 +116,7 @@ enum ProfileFixtures {
             ]
         )
         return Profile(
-            id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+            id: UUID.fixture("00000000-0000-4000-8000-000000000001"),
             name: "Kitchen Sink",
             associatedBundleIDs: ["com.apple.finder", "com.example.game"],
             fallbackToBaseLayer: false,

@@ -343,9 +343,10 @@ struct AxisConditionerTests {
     ]
 
     @Test("Hysteresis: engage at |v| >= engage, stay while |v| > release", arguments: hysteresisCases)
-    func hysteresisBoundaries(_ testCase: HysteresisCase) {
+    func hysteresisBoundaries(_ testCase: HysteresisCase) throws {
         let time = Timeline()
-        let direction = PuckDirection(axis: testCase.axis, direction: testCase.sign < 0 ? .negative : .positive)!
+        let direction = try #require(
+            PuckDirection(axis: testCase.axis, direction: testCase.sign < 0 ? .negative : .positive))
         var conditioner = AxisConditioner()
         func feed(_ magnitude: Int, _ offset: Int) -> AxisUpdate {
             let value = testCase.sign * magnitude

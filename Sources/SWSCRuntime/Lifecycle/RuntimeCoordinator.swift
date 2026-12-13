@@ -35,7 +35,7 @@ import SWSCKit
 /// **Re-entrancy.** Snapshot notifications are deferred until the outermost entry point finishes and are
 /// deduplicated, so `onSnapshotChange` may call any method (for example `stop()` or `setPaused(true)`).
 @MainActor
-public final class RuntimeCoordinator {
+public final class RuntimeCoordinator {  // swiftlint:disable:this type_body_length
     // MARK: Public state
 
     /// The latest published state.

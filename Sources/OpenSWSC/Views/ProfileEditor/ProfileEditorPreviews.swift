@@ -49,9 +49,14 @@
     }
 
     private struct InspectorPreview: View {
-        @State var profile = PreviewData.profile
-        @State var control: EditableControl
+        @State private var profile = PreviewData.profile
+        @State private var control: EditableControl
         let layer: LayerKey
+
+        init(control: EditableControl, layer: LayerKey) {
+            _control = State(initialValue: control)
+            self.layer = layer
+        }
 
         var body: some View {
             Form {
@@ -63,7 +68,7 @@
     }
 
     private struct MacroPreview: View {
-        @State var macro = PreviewData.buildOrder
+        @State private var macro = PreviewData.buildOrder
 
         var body: some View {
             Form {
@@ -75,7 +80,7 @@
     }
 
     private struct AppsPreview: View {
-        @State var profile = PreviewData.profile
+        @State private var profile = PreviewData.profile
 
         var body: some View {
             Form {

@@ -3,6 +3,9 @@
 // synthesized events are recorded (never posted), time is virtual (zero real sleeps), and notifications
 // go to an isolated NotificationCenter. No IOKit, no TCC prompt, no System Settings window.
 
+// One suite per coordinator concern; they share the harness below, so they stay in one file.
+// swiftlint:disable file_length
+
 import AppKit
 import Foundation
 import SWSCKit
@@ -55,7 +58,7 @@ private enum RuntimeFixtures {
     /// Position 2: continuous mouse (speed 0.25, holds the left button while deflected).
     /// Position 3: continuous scroll on X/Y and Rz (vertical).
     static let main = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000A1"),
         name: "Main",
         layers: [
             p1s0: Layer(buttons: [
@@ -85,7 +88,7 @@ private enum RuntimeFixtures {
 
     /// Matches `com.example.game`; `button1` holds `G`.
     static let game = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000B2")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000B2"),
         name: "Game",
         associatedBundleIDs: ["com.example.game"],
         layers: [p1s0: Layer(buttons: [.button1: ButtonBinding(action: .keyHold(Keys.g))])]
@@ -254,7 +257,8 @@ private final class Harness {
         coordinator.onSnapshotChange = { [unowned self] in snapshots.append($0) }
     }
 
-    var connection: FakeHIDConnection { transport.lastConnection! }
+    /// The connection opened by `start()`; only read after the harness has connected.
+    var connection: FakeHIDConnection { transport.lastConnection! }  // swiftlint:disable:this force_unwrapping
     var snapshot: RuntimeSnapshot { coordinator.snapshot }
     var engine: MappingEngine { coordinator.engine }
     var now: ContinuousClock.Instant { origin + scheduler.now }
@@ -529,7 +533,7 @@ struct RuntimeCoordinatorContinuousTests {
 @MainActor
 struct RuntimeCoordinatorMacroTests {
     @Test("playOnce, repeatWhileHeld, and toggleRepeat run on the shared clock and blink their LEDs")
-    func macroModes() {
+    func macroModes() throws {
         let harness = Harness()
         harness.start()
 
@@ -570,7 +574,7 @@ struct RuntimeCoordinatorMacroTests {
         #expect(harness.snapshot.activeMacroButtons.isEmpty)
         #expect(harness.scheduler.pendingCount == 0)
         #expect(
-            RuntimeFixtures.modes(harness.connection.ledWrites.last.map { try! LEDStateReport(bytes: $0) })
+            RuntimeFixtures.modes(try harness.connection.ledWrites.last.map { try LEDStateReport(bytes: $0) })
                 == Array(repeating: .solid, count: 6) + [.off])
     }
 
@@ -760,7 +764,7 @@ struct RuntimeCoordinatorProfileTests {
 @MainActor
 struct RuntimeCoordinatorAccessibilityTests {
     @Test("A refused event runs the safety cleanup once and shows guidance; a later grant resumes output")
-    func refusedEvent() {
+    func refusedEvent() throws {
         let harness = Harness(initialReport: RuntimeFixtures.frame(position: .position3))
         harness.start()
         harness.send(y: -512, position: .position3)
@@ -776,7 +780,8 @@ struct RuntimeCoordinatorAccessibilityTests {
         #expect(!harness.coordinator.ticker.isRunning)
         #expect(harness.scheduler.pendingCount == 0)
         #expect(harness.snapshot.isAccessibilityBlocked)
-        #expect(harness.snapshot.guidance.contains(PermissionsMonitor.accessibilityGuidance(for: .notTrusted)!))
+        let guidance = try #require(PermissionsMonitor.accessibilityGuidance(for: .notTrusted))
+        #expect(harness.snapshot.guidance.contains(guidance))
         harness.advance(100)
         #expect(harness.synthesizer.refused.count == 1)
 
@@ -1378,7 +1383,7 @@ struct RuntimeCoordinatorEndToEndTests {
     /// Position 1: `button1` holds `A`, puck left taps `D`. Shift 3: `button1` holds `S`, puck left taps `Q`.
     /// Position 2: `button1` holds `G`. Position 3: `button1` holds `E`.
     private static let replayProfile = Profile(
-        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000C3")!,
+        id: UUID.fixture("00000000-0000-4000-8000-0000000000C3"),
         name: "Replay",
         layers: [
             RuntimeFixtures.p1s0: Layer(

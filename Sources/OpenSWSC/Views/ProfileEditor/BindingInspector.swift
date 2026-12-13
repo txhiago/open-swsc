@@ -9,7 +9,7 @@ struct BindingInspectorSections: View {
     let layer: LayerKey
     let control: Binding<EditableControl>
     var settings: AppSettings = .default
-    var onUpdateSettings: ((AppSettings) -> Void)? = nil
+    var onUpdateSettings: ((AppSettings) -> Void)?
 
     var body: some View {
         Section {
@@ -518,7 +518,7 @@ private struct PuckXYEditor: View {
             DirectionSection(
                 title: "Left (X < 0)",
                 action: directionBinding(
-                    \.left, set: { l, r, f, b, new in .discreteDirections(left: new, right: r, forward: f, back: b) }))
+                    \.left, set: { _, r, f, b, new in .discreteDirections(left: new, right: r, forward: f, back: b) }))
             DirectionSection(
                 title: "Right (X > 0)",
                 action: directionBinding(
