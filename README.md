@@ -1,5 +1,7 @@
 # open-swsc
 
+![Microsoft SideWinder Strategic Commander hardware blueprint for open-swsc](media/open-swsc-blueprint.jpg)
+
 An open-source, modern macOS utility for the **Microsoft SideWinder Strategic Commander** (MSSC / SWSC).
 
 > **Project Status:** Stages 1–6 implemented and verified offline (**465** Swift Testing tests across **77** suites, zero warnings). The repository builds the native macOS Menu Bar app (`OpenSWSC.app`), release `.dmg`/`.zip` archives (`scripts/release.sh`), `SWSCKit`, `SWSCRuntime`, and `swsc-probe`. Physical USB hardware protocol details were verified in Stage 2 ([Section 6 of the hardware reference](docs/mssc-hardware-reference.md#6-empirical-hardware-verification)); end-to-end live app smoke tests with a connected Strategic Commander (`045e:0033`) and macOS TCC grants remain for final release sign-off.
